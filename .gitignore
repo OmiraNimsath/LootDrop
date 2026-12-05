@@ -44,9 +44,10 @@ override.tf.json
 *.pem
 *.key
 
-# --- Logs ---
+# --- Logs and reports ---
 *.log
 logs/
+test-reports/
 
 # --- Claude Code local settings ---
 .claude/settings.local.json
