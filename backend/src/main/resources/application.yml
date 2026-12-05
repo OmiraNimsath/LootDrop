@@ -1,0 +1,27 @@
+spring:
+  application:
+    name: lootdrop
+  threads:
+    virtual:
+      # Handle each request on a cheap virtual thread instead of a pooled platform thread.
+      enabled: true
+
+server:
+  servlet:
+    # Every endpoint lives under /api, so CloudFront can send /api/* to the backend
+    # and everything else to the static frontend.
+    context-path: /api
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health, info
+  endpoint:
+    health:
+      # Adds /actuator/health/liveness and /actuator/health/readiness for ECS and the ALB.
+      probes:
+        enabled: true
+  info:
+    build:
+      enabled: true
