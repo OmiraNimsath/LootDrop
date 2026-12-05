@@ -25,3 +25,12 @@ management:
   info:
     build:
       enabled: true
+
+lootdrop:
+  steam:
+    base-url: https://store.steampowered.com
+    # Apps per batched price request. 100 worked in a live test on 2026-12-05; 50 leaves headroom.
+    price-batch-size: 50
+    connect-timeout: 3s
+    read-timeout: 10s
+    user-agent: LootDrop/0.1 (+https://github.com/lootdrop-org/LootDrop)
