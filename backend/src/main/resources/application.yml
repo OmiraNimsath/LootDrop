@@ -27,6 +27,11 @@ management:
       enabled: true
 
 lootdrop:
+  games:
+    # Sri Lanka: Steam shows prices there in USD.
+    default-country: LK
+    preview-cache-ttl: 10m
+    search-cache-ttl: 1h
   steam:
     base-url: https://store.steampowered.com
     # Apps per batched price request. 100 worked in a live test on 2026-12-05; 50 leaves headroom.
