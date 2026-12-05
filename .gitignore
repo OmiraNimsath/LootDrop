@@ -1,0 +1,52 @@
+# --- Operating systems ---
+.DS_Store
+Thumbs.db
+Desktop.ini
+
+# --- Editors and IDEs ---
+.idea/
+*.iml
+.vscode/*
+!.vscode/extensions.json
+*.swp
+
+# --- Java / Maven (backend) ---
+target/
+!.mvn/wrapper/maven-wrapper.jar
+
+# --- Node / Vite (frontend) ---
+node_modules/
+dist/
+coverage/
+*.tsbuildinfo
+npm-debug.log*
+
+# --- Terraform (infra) ---
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfplan
+crash.log
+crash.*.log
+override.tf
+override.tf.json
+*_override.tf
+*_override.tf.json
+# Variable files can hold secrets; commit only the examples.
+*.tfvars
+*.tfvars.json
+!*.tfvars.example
+
+# --- Secrets and local environment ---
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+
+# --- Logs ---
+*.log
+logs/
+
+# --- Claude Code local settings ---
+.claude/settings.local.json
