@@ -1,0 +1,183 @@
+package com.omiranimsath.lootdrop.game.web;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.when;
+
+import com.omiranimsath.lootdrop.game.GameLookupService;
+import com.omiranimsath.lootdrop.game.GameNotFoundException;
+import com.omiranimsath.lootdrop.game.GameProperties;
+import com.omiranimsath.lootdrop.game.InvalidGameLinkException;
+import com.omiranimsath.lootdrop.store.GameDetails;
+import com.omiranimsath.lootdrop.store.GameStoreUnavailableException;
+import com.omiranimsath.lootdrop.store.Price;
+import com.omiranimsath.lootdrop.store.SearchHit;
+import com.omiranimsath.lootdrop.store.Store;
+import java.util.List;
+import org.junit.jupiter.api.Nested;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.context.properties.EnableConfigurationProperties;
+import org.springframework.boot.test.context.TestConfiguration;
+import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
+import org.springframework.context.annotation.Import;
+import org.springframework.http.MediaType;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.test.web.servlet.assertj.MockMvcTester;
+import org.springframework.test.web.servlet.assertj.MvcTestResult;
+
+/** Web layer only: JSON in and out, validation and error responses. The service is a mock. */
+@WebMvcTest(GameController.class)
+@Import(GameControllerTest.Config.class)
+class GameControllerTest {
+
+    /** A @WebMvcTest slice skips @ConfigurationProperties records, so register the one the controller needs. */
+    @TestConfiguration
+    @EnableConfigurationProperties(GameProperties.class)
+    static class Config {
+    }
+
+    private static final String LINK = "https://store.steampowered.com/app/1174180/Red_Dead_Redemption_2/";
+    private static final GameDetails RDR2 = new GameDetails(Store.STEAM, "1174180", "Red Dead Redemption 2", "game",
+            "https://cdn.example/header.jpg", "https://store.steampowered.com/app/1174180/", false, false,
+            "5 Dec, 2019", new Price("USD", 5999, 1499, 75));
+
+    @Autowired
+    private MockMvcTester mvc;
+
+    @MockitoBean
+    private GameLookupService lookup;
+
+    private MvcTestResult postResolve(String json) {
+        return mvc.post().uri("/games/resolve").contentType(MediaType.APPLICATION_JSON).content(json).exchange();
+    }
+
+    @Nested
+    class Resolve {
+
+        @Test
+        void returnsThePreviewForALink() {
+            when(lookup.preview(LINK, "LK")).thenReturn(RDR2);
+
+            assertThat(postResolve("""
+                    { "url": "%s" }""".formatted(LINK)))
+                    .hasStatusOk()
+                    .bodyJson().isLenientlyEqualTo("""
+                            {
+                              "store": "STEAM",
+                              "storeGameId": "1174180",
+                              "name": "Red Dead Redemption 2",
+                              "type": "game",
+                              "headerImageUrl": "https://cdn.example/header.jpg",
+                              "storeUrl": "https://store.steampowered.com/app/1174180/",
+                              "free": false,
+                              "comingSoon": false,
+                              "releaseDateText": "5 Dec, 2019",
+                              "price": { "currency": "USD", "initialMinor": 5999, "finalMinor": 1499, "discountPercent": 75 },
+                              "country": "LK"
+                            }""");
+        }
+
+        @Test
+        void acceptsANumericAppId() {
+            when(lookup.preview("1174180", "LK")).thenReturn(RDR2);
+
+            assertThat(postResolve("""
+                    { "appId": 1174180 }""")).hasStatusOk();
+            verify(lookup).preview("1174180", "LK");
+        }
+
+        @Test
+        void freeGameHasNullPrice() {
+            GameDetails free = new GameDetails(Store.STEAM, "730", "Counter-Strike 2", "game", null,
+                    "https://store.steampowered.com/app/730/", true, false, "21 Aug, 2012", null);
+            when(lookup.preview("730", "LK")).thenReturn(free);
+
+            assertThat(postResolve("""
+                    { "appId": 730 }""")).hasStatusOk().bodyJson().extractingPath("$.price").isNull();
+        }
+
+        @Test
+        void rejectsBothFieldsAtOnce() {
+            assertThat(postResolve("""
+                    { "url": "%s", "appId": 1174180 }""".formatted(LINK)))
+                    .hasStatus(400)
+                    .hasContentType(MediaType.APPLICATION_PROBLEM_JSON);
+            verifyNoInteractions(lookup);
+        }
+
+        @Test
+        void rejectsAnEmptyBody() {
+            assertThat(postResolve("{}")).hasStatus(400).hasContentType(MediaType.APPLICATION_PROBLEM_JSON);
+            assertThat(postResolve("""
+                    { "url": "   " }""")).hasStatus(400);
+            verifyNoInteractions(lookup);
+        }
+
+        @Test
+        void rejectsMalformedJson() {
+            assertThat(postResolve("{ not json")).hasStatus(400).hasContentType(MediaType.APPLICATION_PROBLEM_JSON);
+        }
+
+        @Test
+        void invalidLinkIs400WithCode() {
+            when(lookup.preview(any(), any())).thenThrow(new InvalidGameLinkException());
+
+            assertThat(postResolve("""
+                    { "url": "https://example.com" }"""))
+                    .hasStatus(400)
+                    .hasContentType(MediaType.APPLICATION_PROBLEM_JSON)
+                    .bodyJson().extractingPath("$.code").isEqualTo("INVALID_GAME_LINK");
+        }
+
+        @Test
+        void unknownGameIs404WithCode() {
+            when(lookup.preview(any(), any())).thenThrow(new GameNotFoundException(Store.STEAM, "1"));
+
+            assertThat(postResolve("""
+                    { "appId": 1 }"""))
+                    .hasStatus(404)
+                    .bodyJson().extractingPath("$.code").isEqualTo("GAME_NOT_FOUND");
+        }
+
+        @Test
+        void storeOutageIs503WithRetryAfter() {
+            when(lookup.preview(any(), any())).thenThrow(new GameStoreUnavailableException("down", null, true));
+
+            assertThat(postResolve("""
+                    { "appId": 1174180 }"""))
+                    .hasStatus(503)
+                    .hasHeader("Retry-After", "30")
+                    .bodyJson().extractingPath("$.code").isEqualTo("STORE_UNAVAILABLE");
+        }
+    }
+
+    @Nested
+    class Search {
+
+        @Test
+        void returnsItems() {
+            when(lookup.search("hades", "LK")).thenReturn(List.of(
+                    new SearchHit(Store.STEAM, "1145350", "Hades II", "https://cdn.example/t.jpg",
+                            new Price("USD", 1049, 1049, 0))));
+
+            assertThat(mvc.get().uri("/games/search?q=hades"))
+                    .hasStatusOk()
+                    .bodyJson().isLenientlyEqualTo("""
+                            { "items": [ {
+                                "store": "STEAM", "storeGameId": "1145350", "name": "Hades II",
+                                "imageUrl": "https://cdn.example/t.jpg",
+                                "price": { "currency": "USD", "initialMinor": 1049, "finalMinor": 1049, "discountPercent": 0 }
+                            } ] }""");
+        }
+
+        @Test
+        void rejectsTooShortOrMissingQuery() {
+            assertThat(mvc.get().uri("/games/search?q=h")).hasStatus(400).hasContentType(MediaType.APPLICATION_PROBLEM_JSON);
+            assertThat(mvc.get().uri("/games/search")).hasStatus(400).hasContentType(MediaType.APPLICATION_PROBLEM_JSON);
+            verifyNoInteractions(lookup);
+        }
+    }
+}

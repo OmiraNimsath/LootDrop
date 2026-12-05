@@ -49,6 +49,16 @@
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-starter-restclient</artifactId>
         </dependency>
+        <dependency>
+            <!-- Bean Validation (@NotBlank, @Size, ...) for request bodies and parameters. -->
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-validation</artifactId>
+        </dependency>
+        <dependency>
+            <!-- In-memory cache for Steam previews and searches. Version managed by Spring Boot. -->
+            <groupId>com.github.ben-manes.caffeine</groupId>
+            <artifactId>caffeine</artifactId>
+        </dependency>
         <!-- Resilience for calls to third-party stores: rate limiting, retries, circuit breaking. -->
         <dependency>
             <groupId>io.github.resilience4j</groupId>
