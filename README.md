@@ -19,22 +19,45 @@ LootDrop watches PC game prices and tells you when to buy.
 
 ## Run locally
 
-You need **JDK 25+** and **Node.js 26+**. Maven comes with the project (`mvnw`).
+You need **Docker** and **Node.js 26+**.
 
 ```bash
-# 1. Backend: http://localhost:8080/api
-cd backend
-./mvnw spring-boot:run
+# 1. Once: create your local settings (git-ignored)
+cp .env.example .env
 
-# 2. Frontend: http://localhost:5173 (in a second terminal)
+# 2. Start the API and PostgreSQL in containers
+docker compose up --build -d
+
+# 3. Start the frontend dev server, then open the URL it prints
 cd frontend
 npm install
 npm run dev
 ```
 
-The Vite dev server forwards `/api` requests to the backend. If the backend runs on another port, set `API_PROXY_TARGET`, for example `API_PROXY_TARGET=http://localhost:18080 npm run dev`.
+| Service | Address |
+|---|---|
+| Frontend (Vite) | http://localhost:5173 (Vite picks the next free port if 5173 is taken) |
+| API | http://localhost:8080/api, for example `/api/hello` and `/api/actuator/health` |
+| PostgreSQL | `localhost:5432`, database, user and password `lootdrop` |
 
-Useful checks:
+The Vite dev server forwards `/api` requests to the API, so the browser sees one origin, as it will in production.
+
+**Port already in use?** Change `API_PORT` or `POSTGRES_PORT` in `.env`. Docker Compose and Vite both read that file, so nothing else needs to change.
+
+Stop everything with `docker compose down`. Add `--volumes` to also delete the database.
+
+### Backend without Docker
+
+With **JDK 25+** installed you can run the API directly. Maven comes with the project (`mvnw`).
+
+```bash
+cd backend
+./mvnw spring-boot:run
+```
+
+### Checks
+
+These are the same commands CI runs.
 
 | Where | Command | What it does |
 |---|---|---|

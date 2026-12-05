@@ -1,0 +1,7 @@
+# Keep the Docker build context small and reproducible: the image is built from
+# source inside the container, so local build output and IDE files are not needed.
+target/
+.idea/
+.vscode/
+*.iml
+*.log

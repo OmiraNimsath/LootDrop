@@ -1,0 +1,37 @@
+# Local development environment for LootDrop.
+#
+#   cp .env.example .env      # once; adjust host ports if any are taken
+#   docker compose up --build -d
+#
+# Then start the frontend with `npm run dev` in frontend/. See README "Run locally".
+# More services (Mailpit for email, an SQS emulator) are added when the code needs them.
+name: lootdrop
+
+services:
+  api:
+    build: ./backend
+    ports:
+      # Bound to 127.0.0.1 so only this computer can reach it, not the whole network.
+      - "127.0.0.1:${API_PORT:-8080}:8080"
+
+  postgres:
+    image: postgres:18-alpine
+    environment:
+      POSTGRES_DB: lootdrop
+      POSTGRES_USER: lootdrop
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-lootdrop}
+    ports:
+      - "127.0.0.1:${POSTGRES_PORT:-5432}:5432"
+    volumes:
+      # PostgreSQL 18 images keep their data under /var/lib/postgresql/<version>/.
+      - postgres-data:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready --username=lootdrop --dbname=lootdrop"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+volumes:
+  # A named volume keeps the database between `docker compose down` and `up`.
+  # `docker compose down --volumes` deletes it for a fresh start.
+  postgres-data:
