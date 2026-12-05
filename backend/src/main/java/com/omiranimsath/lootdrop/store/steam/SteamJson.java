@@ -77,7 +77,7 @@ final class SteamJson {
                 continue; // skip entries we cannot identify
             }
             String appId = Long.toString(id.asLong());
-            hits.add(new SearchHit(appId, name, text(item, "tiny_image"), parsePrice(item.path("price"))));
+            hits.add(new SearchHit(Store.STEAM, appId, name, text(item, "tiny_image"), parsePrice(item.path("price"))));
         }
         return hits;
     }

@@ -7,5 +7,5 @@ import org.jspecify.annotations.Nullable;
  *
  * @param price null for free games or games without a price
  */
-public record SearchHit(String storeGameId, String name, @Nullable String imageUrl, @Nullable Price price) {
+public record SearchHit(Store store, String storeGameId, String name, @Nullable String imageUrl, @Nullable Price price) {
 }
