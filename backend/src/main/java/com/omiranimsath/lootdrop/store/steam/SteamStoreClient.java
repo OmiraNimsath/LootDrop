@@ -20,9 +20,12 @@ import org.springframework.boot.http.client.ClientHttpRequestFactoryBuilder;
 import org.springframework.boot.http.client.HttpClientSettings;
 import org.springframework.boot.http.client.HttpRedirects;
 import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpStatusCode;
 import org.springframework.stereotype.Component;
+import org.springframework.web.client.ResourceAccessException;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientException;
+import org.springframework.web.client.RestClientResponseException;
 import org.springframework.web.util.UriBuilder;
 import tools.jackson.databind.JsonNode;
 
@@ -35,6 +38,7 @@ import tools.jackson.databind.JsonNode;
  *       app ID first, and redirects are not followed, so a request can never be steered to
  *       another host (server-side request forgery protection).</li>
  *   <li>Connect and read timeouts, so a slow Steam cannot tie up our threads.</li>
+ *   <li>A rate limit, retries with back-off, and a circuit breaker ({@link SteamCallGuard}).</li>
  *   <li>An honest User-Agent, and batched price requests.</li>
  * </ul>
  */
@@ -45,6 +49,7 @@ public class SteamStoreClient implements GameStoreClient {
     private static final String STORE_SEARCH_PATH = "/api/storesearch/";
 
     private final RestClient http;
+    private final SteamCallGuard guard;
     private final int priceBatchSize;
 
     public SteamStoreClient(RestClient.Builder restClientBuilder, SteamProperties properties) {
@@ -57,6 +62,7 @@ public class SteamStoreClient implements GameStoreClient {
                 .defaultHeader(HttpHeaders.USER_AGENT, properties.userAgent())
                 .requestFactory(ClientHttpRequestFactoryBuilder.jdk().build(settings))
                 .build();
+        this.guard = new SteamCallGuard(properties);
         this.priceBatchSize = properties.priceBatchSize();
     }
 
@@ -116,17 +122,31 @@ public class SteamStoreClient implements GameStoreClient {
         return SteamJson.parseSearch(body);
     }
 
+    /** Sends one GET through the rate limiter, circuit breaker and retry (see {@link SteamCallGuard}). */
     private JsonNode getJson(Function<UriBuilder, URI> uri) {
+        return guard.call(() -> sendGet(uri));
+    }
+
+    /** One HTTP attempt. Failures say whether a retry could help. */
+    private JsonNode sendGet(Function<UriBuilder, URI> uri) {
         JsonNode body;
         try {
             body = http.get().uri(uri).retrieve().body(JsonNode.class);
+        } catch (RestClientResponseException e) {
+            // Steam answered with an error status. Only 429 (slow down) and 5xx may pass with time.
+            HttpStatusCode status = e.getStatusCode();
+            boolean retryable = status.value() == 429 || status.is5xxServerError();
+            throw new GameStoreUnavailableException("Steam answered HTTP " + status.value(), e, retryable);
+        } catch (ResourceAccessException e) {
+            // No answer at all: connection refused, reset, or timed out.
+            throw new GameStoreUnavailableException("Could not reach Steam: " + e.getMessage(), e, true);
         } catch (RestClientException e) {
-            // Covers network errors, timeouts, 4xx/5xx statuses and unreadable JSON.
-            throw new GameStoreUnavailableException("Steam request failed: " + e.getMessage(), e);
+            // An answer we could not read, such as broken JSON. Asking again won't fix it.
+            throw new GameStoreUnavailableException("Unreadable response from Steam: " + e.getMessage(), e, false);
         }
         if (body == null || !body.isObject()) {
             // For example a redirect we did not follow, or a literal "null" body.
-            throw new GameStoreUnavailableException("Steam returned no usable JSON object");
+            throw new GameStoreUnavailableException("Steam returned no usable JSON object", null, false);
         }
         return body;
     }

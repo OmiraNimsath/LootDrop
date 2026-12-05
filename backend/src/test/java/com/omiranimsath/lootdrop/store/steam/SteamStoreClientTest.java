@@ -21,7 +21,6 @@ import com.omiranimsath.lootdrop.store.PriceLookup;
 import com.omiranimsath.lootdrop.store.SearchHit;
 import com.omiranimsath.lootdrop.store.Store;
 import com.omiranimsath.lootdrop.support.Fixtures;
-import java.time.Duration;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Nested;
@@ -36,7 +35,7 @@ import org.springframework.web.client.RestClient;
  */
 class SteamStoreClientTest {
 
-    private static final String USER_AGENT = "LootDrop-test/1.0";
+    private static final String USER_AGENT = TestSteamProperties.USER_AGENT;
 
     @RegisterExtension
     static final WireMockExtension steam = WireMockExtension.newInstance()
@@ -46,8 +45,8 @@ class SteamStoreClientTest {
     private final SteamStoreClient client = client(50);
 
     private static SteamStoreClient client(int batchSize) {
-        var properties = new SteamProperties(
-                steam.baseUrl(), batchSize, Duration.ofSeconds(1), Duration.ofMillis(500), USER_AGENT);
+        // No retries here, so each failure test sees exactly one request. SteamResilienceTest covers retries.
+        var properties = TestSteamProperties.forUrl(steam.baseUrl()).batchSize(batchSize).build();
         return new SteamStoreClient(RestClient.builder(), properties);
     }
 
@@ -213,27 +212,48 @@ class SteamStoreClientTest {
     class Failures {
 
         @Test
-        void serverErrorBecomesStoreUnavailable() {
+        void serverErrorIsRetryable() {
             steam.stubFor(get(anyUrl()).willReturn(serverError()));
 
             assertThatThrownBy(() -> client.fetchDetails("730", "LK"))
-                    .isInstanceOf(GameStoreUnavailableException.class);
+                    .isInstanceOfSatisfying(GameStoreUnavailableException.class,
+                            e -> assertThat(e.isRetryable()).isTrue());
         }
 
         @Test
-        void unreadableJsonBecomesStoreUnavailable() {
+        void tooManyRequestsIsRetryable() {
+            steam.stubFor(get(anyUrl()).willReturn(aResponse().withStatus(429)));
+
+            assertThatThrownBy(() -> client.fetchDetails("730", "LK"))
+                    .isInstanceOfSatisfying(GameStoreUnavailableException.class,
+                            e -> assertThat(e.isRetryable()).isTrue());
+        }
+
+        @Test
+        void clientErrorIsNotRetryable() {
+            steam.stubFor(get(anyUrl()).willReturn(aResponse().withStatus(404)));
+
+            assertThatThrownBy(() -> client.fetchDetails("730", "LK"))
+                    .isInstanceOfSatisfying(GameStoreUnavailableException.class,
+                            e -> assertThat(e.isRetryable()).isFalse());
+        }
+
+        @Test
+        void unreadableJsonIsNotRetryable() {
             steam.stubFor(get(anyUrl()).willReturn(okJson("{ not json")));
 
             assertThatThrownBy(() -> client.fetchDetails("730", "LK"))
-                    .isInstanceOf(GameStoreUnavailableException.class);
+                    .isInstanceOfSatisfying(GameStoreUnavailableException.class,
+                            e -> assertThat(e.isRetryable()).isFalse());
         }
 
         @Test
-        void slowResponseTimesOut() {
+        void slowResponseTimesOutAndIsRetryable() {
             steam.stubFor(get(anyUrl()).willReturn(okJson("{}").withFixedDelay(2_000)));
 
             assertThatThrownBy(() -> client.fetchDetails("730", "LK"))
-                    .isInstanceOf(GameStoreUnavailableException.class);
+                    .isInstanceOfSatisfying(GameStoreUnavailableException.class,
+                            e -> assertThat(e.isRetryable()).isTrue());
         }
 
         @Test
@@ -248,9 +268,11 @@ class SteamStoreClientTest {
 
         @Test
         void rejectsNonNumericIdsBeforeAnyRequest() {
+            List<String> idsWithBadOne = List.of("730", "x");
+
             assertThatThrownBy(() -> client.fetchDetails("../../admin", "LK"))
                     .isInstanceOf(IllegalArgumentException.class);
-            assertThatThrownBy(() -> client.fetchPrices(List.of("730", "x"), "LK"))
+            assertThatThrownBy(() -> client.fetchPrices(idsWithBadOne, "LK"))
                     .isInstanceOf(IllegalArgumentException.class);
             steam.verify(0, anyRequestedFor(anyUrl()));
         }

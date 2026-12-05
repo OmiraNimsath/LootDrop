@@ -7,7 +7,6 @@ import com.omiranimsath.lootdrop.store.PriceLookup;
 import java.time.Duration;
 import java.util.List;
 import java.util.Map;
-import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfSystemProperty;
 import org.springframework.web.client.RestClient;
@@ -19,20 +18,19 @@ import org.springframework.web.client.RestClient;
  *
  * <pre>./mvnw test -Dtest=SteamLiveContractTest -Dsteam.live=true</pre>
  *
- * It makes three requests, two seconds apart, to stay polite. It checks shapes, not prices,
- * because prices change.
+ * It makes three requests through one shared client, whose rate limiter keeps them at least two
+ * seconds apart. It checks shapes, not prices, because prices change.
  */
 @EnabledIfSystemProperty(named = "steam.live", matches = "true")
 class SteamLiveContractTest {
 
-    private final SteamStoreClient client = new SteamStoreClient(RestClient.builder(), new SteamProperties(
+    /** The same settings as production (application.yml). Static, so all tests share one rate limiter. */
+    private static final SteamStoreClient client = new SteamStoreClient(RestClient.builder(), new SteamProperties(
             "https://store.steampowered.com", 50, Duration.ofSeconds(3), Duration.ofSeconds(10),
-            "LootDrop/0.1 (+https://github.com/lootdrop-org/LootDrop)"));
-
-    @BeforeEach
-    void bePolite() throws InterruptedException {
-        Thread.sleep(2_000);
-    }
+            "LootDrop/0.1 (+https://github.com/lootdrop-org/LootDrop)",
+            new SteamProperties.RateLimitSettings(Duration.ofSeconds(2), Duration.ofSeconds(30)),
+            new SteamProperties.RetrySettings(3, Duration.ofSeconds(1)),
+            new SteamProperties.CircuitBreakerSettings(50, Duration.ofSeconds(60))));
 
     @Test
     void paidGameHasUsdPriceInSriLanka() {
