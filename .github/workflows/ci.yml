@@ -25,6 +25,7 @@ jobs:
       pull-requests: read # paths-filter lists a pull request's files through the API
     outputs:
       backend: ${{ steps.filter.outputs.backend }}
+      frontend: ${{ steps.filter.outputs.frontend }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
@@ -34,6 +35,11 @@ jobs:
             backend:
               - 'backend/**'
               - '.github/workflows/ci.yml'
+              - '.github/scripts/**'
+            frontend:
+              - 'frontend/**'
+              - '.github/workflows/ci.yml'
+              - '.github/scripts/**'
 
   backend:
     name: Backend (build and test)
@@ -69,17 +75,54 @@ jobs:
       - name: Write job summary
         if: always()
         run: |
+          shopt -s nullglob # an unmatched pattern expands to nothing instead of itself
+          bash ../.github/scripts/junit-summary.sh "Backend tests" target/surefire-reports/TEST-*.xml
+
+  frontend:
+    name: Frontend (lint, type check, test, build)
+    needs: changes
+    if: needs.changes.outputs.frontend == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Set up Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: frontend/.nvmrc
+          cache: npm # caches ~/.npm, keyed on the package-lock.json hash
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install dependencies
+        run: npm ci # installs exactly what package-lock.json says, and fails if it is out of date
+
+      - name: Lint
+        run: npm run lint
+
+      - name: Type check
+        run: npm run typecheck
+
+      - name: Test
+        run: npm test -- --reporter=default --reporter=junit --outputFile.junit=test-reports/junit.xml
+
+      - name: Build
+        run: npm run build
+
+      - name: Upload test reports
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: frontend-test-reports
+          path: frontend/test-reports/
+          retention-days: 14
+          if-no-files-found: ignore
+
+      - name: Write job summary
+        if: always()
+        run: |
           shopt -s nullglob
-          reports=(target/surefire-reports/TEST-*.xml)
-          if [ ${#reports[@]} -eq 0 ]; then
-            echo "### Backend tests: no reports found" >> "$GITHUB_STEP_SUMMARY"
-            exit 0
-          fi
-          # Each report's root <testsuite> tag carries tests/failures/errors/skipped counts.
-          sum() { grep -ho "<testsuite [^>]*" "${reports[@]}" | grep -o " $1=\"[0-9]*\"" | grep -o '[0-9]*' | awk '{ s += $1 } END { print s + 0 }'; }
-          {
-            echo "### Backend tests"
-            echo "| Total | Failures | Errors | Skipped |"
-            echo "|---|---|---|---|"
-            echo "| $(sum tests) | $(sum failures) | $(sum errors) | $(sum skipped) |"
-          } >> "$GITHUB_STEP_SUMMARY"
+          bash ../.github/scripts/junit-summary.sh "Frontend tests" test-reports/*.xml
