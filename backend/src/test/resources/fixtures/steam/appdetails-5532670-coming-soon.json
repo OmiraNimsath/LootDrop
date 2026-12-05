@@ -1,0 +1,31 @@
+{
+  "5532670": {
+    "success": true,
+    "data": {
+      "type": "game",
+      "name": "ONE MILLION CUBES",
+      "steam_appid": 5532670,
+      "required_age": 0,
+      "is_free": false,
+      "short_description": "A first-person arena shooter against one million cubes. Round after round they pour out of the sky, close in on you and build weapons out of themselves. Pick an upgrade after every round, spend what you earn on a skill tree shaped like a cube, and break all one million in one run.",
+      "header_image": "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/5532670/ef8b905cae617766c340355e286e419f340de132/header.jpg?t=1796364560",
+      "capsule_image": "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/5532670/62fb41d51f94b4a3e1bf0534fecfee95915aba37/capsule_231x87.jpg?t=1796364560",
+      "website": null,
+      "developers": [
+        "Cubical Monthly"
+      ],
+      "publishers": [
+        "Cubical Monthly"
+      ],
+      "platforms": {
+        "windows": true,
+        "mac": false,
+        "linux": false
+      },
+      "release_date": {
+        "coming_soon": true,
+        "date": "6 Dec, 2026"
+      }
+    }
+  }
+}
