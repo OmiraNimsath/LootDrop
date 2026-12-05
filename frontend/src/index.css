@@ -1,0 +1,6 @@
+@import 'tailwindcss';
+
+:root {
+  /* Lets the browser draw scrollbars and form controls to match the light or dark theme. */
+  color-scheme: light dark;
+}

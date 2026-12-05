@@ -17,6 +17,33 @@ LootDrop watches PC game prices and tells you when to buy.
 | Infrastructure | Terraform on AWS (`ap-south-1`) |
 | CI/CD | GitHub Actions with OIDC to AWS |
 
+## Run locally
+
+You need **JDK 25+** and **Node.js 26+**. Maven comes with the project (`mvnw`).
+
+```bash
+# 1. Backend: http://localhost:8080/api
+cd backend
+./mvnw spring-boot:run
+
+# 2. Frontend: http://localhost:5173 (in a second terminal)
+cd frontend
+npm install
+npm run dev
+```
+
+The Vite dev server forwards `/api` requests to the backend. If the backend runs on another port, set `API_PROXY_TARGET`, for example `API_PROXY_TARGET=http://localhost:18080 npm run dev`.
+
+Useful checks:
+
+| Where | Command | What it does |
+|---|---|---|
+| `backend/` | `./mvnw verify` | compile, run all tests, package the jar |
+| `frontend/` | `npm run lint` | lint with oxlint |
+| `frontend/` | `npm run typecheck` | TypeScript type check |
+| `frontend/` | `npm test` | unit tests with Vitest |
+| `frontend/` | `npm run build` | production build into `dist/` |
+
 ## Branching model
 
 This repository follows **Git Flow**:
