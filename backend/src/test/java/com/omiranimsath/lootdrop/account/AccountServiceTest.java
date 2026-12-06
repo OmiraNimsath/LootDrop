@@ -1,6 +1,7 @@
 package com.omiranimsath.lootdrop.account;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatIllegalStateException;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
@@ -9,14 +10,19 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.omiranimsath.lootdrop.game.GameProperties;
+import com.omiranimsath.lootdrop.support.TestEncryption;
 import java.sql.SQLException;
 import java.time.Duration;
+import java.time.Instant;
+import java.util.Optional;
 import org.hibernate.exception.ConstraintViolationException;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.security.crypto.factory.PasswordEncoderFactories;
 import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.test.util.ReflectionTestUtils;
 
 class AccountServiceTest {
 
@@ -29,7 +35,7 @@ class AccountServiceTest {
     @BeforeEach
     void setUp() {
         when(users.saveAndFlush(any())).thenAnswer(call -> call.getArgument(0));
-        service = new AccountService(users, passwordEncoder,
+        service = new AccountService(users, passwordEncoder, TestEncryption.encryptor(),
                 new GameProperties("LK", Duration.ofMinutes(10), Duration.ofHours(1)));
     }
 
@@ -83,6 +89,102 @@ class AccountServiceTest {
         when(users.saveAndFlush(any())).thenThrow(other);
 
         assertThatThrownBy(() -> service.register("ana@example.com", PASSWORD, "Ana")).isSameAs(other);
+    }
+
+    @Nested
+    class Settings {
+
+        private static final String WEBHOOK = "https://discord.com/api/webhooks/123456789/secret-token_abc";
+
+        private final AppUser ana = existingUser(7, "ana@example.com");
+
+        @BeforeEach
+        void setUp() {
+            when(users.findById(7L)).thenReturn(Optional.of(ana));
+        }
+
+        @Test
+        void changesOnlyTheFieldsGiven() {
+            service.updateSettings(7, new SettingsChange(" Ana B ", "US", null, true, null));
+
+            assertThat(ana.getDisplayName()).isEqualTo("Ana B");
+            assertThat(ana.getCountryCode()).isEqualTo("US");
+            assertThat(ana.isEmailAlerts()).isTrue(); // unchanged default
+            assertThat(ana.isEpicAlerts()).isTrue();
+            assertThat(ana.hasDiscordWebhook()).isFalse();
+        }
+
+        @Test
+        void storesTheWebhookEncryptedAndReadsItBack() {
+            service.updateSettings(7, webhook(WEBHOOK));
+
+            assertThat(ana.getDiscordWebhookEncrypted()).startsWith("v1:").doesNotContain("secret-token");
+            assertThat(service.discordWebhookUrl(7)).contains(WEBHOOK);
+        }
+
+        @Test
+        void anEmptyWebhookRemovesIt() {
+            service.updateSettings(7, webhook(WEBHOOK));
+
+            service.updateSettings(7, webhook(""));
+
+            assertThat(ana.hasDiscordWebhook()).isFalse();
+            assertThat(service.discordWebhookUrl(7)).isEmpty();
+        }
+
+        @Test
+        void aWebhookCopiedIntoAnotherAccountCannotBeRead() {
+            service.updateSettings(7, webhook(WEBHOOK));
+            AppUser ben = existingUser(8, "ben@example.com");
+            ben.setDiscordWebhookEncrypted(ana.getDiscordWebhookEncrypted());
+            when(users.findById(8L)).thenReturn(Optional.of(ben));
+
+            assertThatIllegalStateException().isThrownBy(() -> service.discordWebhookUrl(8));
+        }
+
+        @Test
+        void aMissingAccountIsReported() {
+            assertThatThrownBy(() -> service.updateSettings(99, webhook("")))
+                    .isInstanceOf(AccountNotFoundException.class);
+        }
+
+        private static SettingsChange webhook(String url) {
+            return new SettingsChange(null, null, null, null, url);
+        }
+    }
+
+    @Nested
+    class DeleteAccount {
+
+        private AppUser ana;
+
+        @BeforeEach
+        void setUp() {
+            ana = service.register("ana@example.com", PASSWORD, "Ana");
+            ReflectionTestUtils.setField(ana, "id", 7L);
+            when(users.findById(7L)).thenReturn(Optional.of(ana));
+        }
+
+        @Test
+        void theRightPasswordDeletesTheAccount() {
+            assertThat(service.deleteAccount(7, PASSWORD)).isEqualTo("ana@example.com");
+
+            verify(users).delete(ana);
+        }
+
+        @Test
+        void aWrongPasswordDeletesNothing() {
+            assertThatThrownBy(() -> service.deleteAccount(7, "wrong password here"))
+                    .isInstanceOf(WrongPasswordException.class);
+
+            verify(users, never()).delete(any());
+        }
+    }
+
+    private static AppUser existingUser(long id, String email) {
+        AppUser user = new AppUser(email, "{bcrypt}hash", "Ana", "LK", Instant.EPOCH);
+        ReflectionTestUtils.setField(user, "id", id);
+        return user;
     }
 
     private static DataIntegrityViolationException violation(String constraintName) {

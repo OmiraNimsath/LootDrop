@@ -6,7 +6,11 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
 
+import com.omiranimsath.lootdrop.account.AppUser;
+import com.omiranimsath.lootdrop.account.RegionResolver;
+import com.omiranimsath.lootdrop.account.SignedInUser;
 import com.omiranimsath.lootdrop.game.GameLookupService;
 import com.omiranimsath.lootdrop.game.GameNotFoundException;
 import com.omiranimsath.lootdrop.game.GameProperties;
@@ -17,7 +21,9 @@ import com.omiranimsath.lootdrop.store.GameStoreUnavailableException;
 import com.omiranimsath.lootdrop.store.Price;
 import com.omiranimsath.lootdrop.store.SearchHit;
 import com.omiranimsath.lootdrop.store.Store;
+import java.time.Instant;
 import java.util.List;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -27,6 +33,7 @@ import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.test.web.servlet.assertj.MockMvcTester;
 import org.springframework.test.web.servlet.assertj.MvcTestResult;
 
@@ -54,6 +61,14 @@ class GameControllerTest {
 
     @MockitoBean
     private GameLookupService lookup;
+
+    @MockitoBean
+    private RegionResolver regions;
+
+    @BeforeEach
+    void visitorsSeeTheDefaultRegion() {
+        when(regions.regionFor(null)).thenReturn("LK");
+    }
 
     private MvcTestResult postResolve(String json) {
         return mvc.post().uri("/games/resolve").with(csrf()).contentType(MediaType.APPLICATION_JSON).content(json).exchange();
@@ -83,6 +98,20 @@ class GameControllerTest {
                               "price": { "currency": "USD", "initialMinor": 5999, "finalMinor": 1499, "discountPercent": 75 },
                               "country": "LK"
                             }""");
+        }
+
+        @Test
+        void aSignedInUserSeesPricesForTheirOwnRegion() {
+            AppUser user = new AppUser("ana@example.com", "{bcrypt}hash", "Ana", "US", Instant.EPOCH);
+            ReflectionTestUtils.setField(user, "id", 7L);
+            SignedInUser ana = new SignedInUser(user);
+            when(regions.regionFor(ana)).thenReturn("US");
+            when(lookup.preview("1174180", "US")).thenReturn(RDR2);
+
+            assertThat(mvc.post().uri("/games/resolve").with(user(ana)).with(csrf())
+                    .contentType(MediaType.APPLICATION_JSON).content("{ \"appId\": 1174180 }"))
+                    .hasStatusOk();
+            verify(lookup).preview("1174180", "US");
         }
 
         @Test

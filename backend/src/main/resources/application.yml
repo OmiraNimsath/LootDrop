@@ -56,6 +56,10 @@ management:
       enabled: true
 
 lootdrop:
+  encryption:
+    # AES-256 key for secrets stored in the database (Discord webhook URLs). Required: the API
+    # refuses to start without it. Locally it comes from .env; on AWS from Secrets Manager.
+    key: ${LOOTDROP_ENCRYPTION_KEY:}
   security:
     login:
       # After 5 failed sign-ins for one email, or 20 from one IP address, refuse sign-in

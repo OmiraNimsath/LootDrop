@@ -31,6 +31,10 @@ public class AppUser {
 
     private boolean epicAlerts;
 
+    /** Encrypted by SecretEncryptor; null if not set. */
+    @Column(name = "discord_webhook_enc")
+    private @Nullable String discordWebhookEncrypted;
+
     @Column(updatable = false)
     private Instant createdAt;
 
@@ -62,6 +66,28 @@ public class AppUser {
         return email.strip().toLowerCase(Locale.ROOT);
     }
 
+    public void changeDisplayName(String displayName) {
+        this.displayName = displayName;
+    }
+
+    /** @param countryCode two upper-case letters, for example "LK" */
+    public void changeCountry(String countryCode) {
+        this.countryCode = countryCode;
+    }
+
+    public void setEmailAlerts(boolean emailAlerts) {
+        this.emailAlerts = emailAlerts;
+    }
+
+    public void setEpicAlerts(boolean epicAlerts) {
+        this.epicAlerts = epicAlerts;
+    }
+
+    /** @param encrypted the output of SecretEncryptor, or null to remove the webhook */
+    public void setDiscordWebhookEncrypted(@Nullable String encrypted) {
+        this.discordWebhookEncrypted = encrypted;
+    }
+
     /** Null until the account is saved. */
     public @Nullable Long getId() {
         return id;
@@ -89,6 +115,14 @@ public class AppUser {
 
     public boolean isEpicAlerts() {
         return epicAlerts;
+    }
+
+    public @Nullable String getDiscordWebhookEncrypted() {
+        return discordWebhookEncrypted;
+    }
+
+    public boolean hasDiscordWebhook() {
+        return discordWebhookEncrypted != null;
     }
 
     public Instant getCreatedAt() {
