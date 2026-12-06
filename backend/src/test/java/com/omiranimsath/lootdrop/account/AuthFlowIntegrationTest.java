@@ -1,6 +1,7 @@
 package com.omiranimsath.lootdrop.account;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.omiranimsath.lootdrop.support.BrowserSession;
 import com.omiranimsath.lootdrop.support.PostgresTestConfiguration;
@@ -212,5 +213,68 @@ class AuthFlowIntegrationTest {
             assertThat(user.getUsername()).isEqualTo("gus@example.com");
             assertThat(user.getPassword()).isNull();
         });
+    }
+
+    @Test
+    void settingsAreSavedAndTheWebhookIsStoredOnlyEncrypted() {
+        String webhook = "https://discord.com/api/webhooks/123456789/secret-token_abc";
+        BrowserSession browser = BrowserSession.signedIn(client, "ivy@example.com", PASSWORD);
+
+        browser.patchJson("/me", Map.of("displayName", "Ivy", "countryCode", "us", "discordWebhookUrl", webhook))
+                .expectStatus().isOk()
+                .expectBody()
+                .jsonPath("$.displayName").isEqualTo("Ivy")
+                .jsonPath("$.countryCode").isEqualTo("US")
+                .jsonPath("$.discordWebhookConfigured").isEqualTo(true)
+                .jsonPath("$.discordWebhookUrl").doesNotExist();
+
+        // Saved: a fresh request reads it back from the database.
+        browser.get("/me").expectStatus().isOk().expectBody().jsonPath("$.countryCode").isEqualTo("US");
+
+        String stored = jdbc.sql("SELECT discord_webhook_enc FROM app_user WHERE email = ?")
+                .param("ivy@example.com").query(String.class).single();
+        assertThat(stored).startsWith("v1:").doesNotContain("discord.com").doesNotContain("secret-token");
+        assertThat(accounts.discordWebhookUrl(userId("ivy@example.com"))).contains(webhook);
+
+        browser.patchJson("/me", Map.of("discordWebhookUrl", ""))
+                .expectStatus().isOk()
+                .expectBody().jsonPath("$.discordWebhookConfigured").isEqualTo(false);
+        assertThat(accounts.discordWebhookUrl(userId("ivy@example.com"))).isEmpty();
+    }
+
+    @Test
+    void theDatabaseRefusesAPlainWebhookUrl() {
+        BrowserSession.signedIn(client, "kim@example.com", PASSWORD);
+
+        assertThatThrownBy(() -> jdbc.sql("UPDATE app_user SET discord_webhook_enc = ? WHERE email = ?")
+                .params("https://discord.com/api/webhooks/1/abc", "kim@example.com").update())
+                .hasMessageContaining("app_user_discord_webhook_enc_check");
+    }
+
+    @Test
+    void deletingTheAccountSignsOutEverywhereAndFreesTheEmail() {
+        BrowserSession laptop = BrowserSession.signedIn(client, "una@example.com", PASSWORD);
+        BrowserSession phone = BrowserSession.open(client);
+        phone.signIn("una@example.com", PASSWORD).expectStatus().isNoContent();
+        assertThat(sessionsOf("una@example.com")).isEqualTo(2);
+
+        laptop.deleteJson("/me", Map.of("password", "not the password"))
+                .expectStatus().isForbidden()
+                .expectBody().jsonPath("$.code").isEqualTo("WRONG_PASSWORD");
+        phone.get("/me").expectStatus().isOk();
+
+        laptop.deleteJson("/me", Map.of("password", PASSWORD)).expectStatus().isNoContent();
+
+        assertThat(laptop.cookie(SESSION_COOKIE)).isNull();
+        laptop.get("/me").expectStatus().isUnauthorized();
+        phone.get("/me").expectStatus().isUnauthorized();
+        assertThat(sessionsOf("una@example.com")).isZero();
+        assertThat(jdbc.sql("SELECT count(*) FROM app_user WHERE email = ?").param("una@example.com")
+                .query(Long.class).single()).isZero();
+        BrowserSession.signedIn(client, "una@example.com", PASSWORD).get("/me").expectStatus().isOk();
+    }
+
+    private long userId(String email) {
+        return jdbc.sql("SELECT id FROM app_user WHERE email = ?").param(email).query(Long.class).single();
     }
 }

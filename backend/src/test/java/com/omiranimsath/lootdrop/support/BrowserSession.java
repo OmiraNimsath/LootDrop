@@ -3,6 +3,7 @@ package com.omiranimsath.lootdrop.support;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import org.jspecify.annotations.Nullable;
+import org.springframework.http.HttpMethod;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseCookie;
 import org.springframework.test.web.servlet.client.RestTestClient;
@@ -58,6 +59,14 @@ public final class BrowserSession {
 
     public ResponseSpec postJson(String uri, Object body) {
         return send(client.post().uri(uri).contentType(MediaType.APPLICATION_JSON).body(body));
+    }
+
+    public ResponseSpec patchJson(String uri, Object body) {
+        return send(client.patch().uri(uri).contentType(MediaType.APPLICATION_JSON).body(body));
+    }
+
+    public ResponseSpec deleteJson(String uri, Object body) {
+        return send(client.method(HttpMethod.DELETE).uri(uri).contentType(MediaType.APPLICATION_JSON).body(body));
     }
 
     public ResponseSpec postForm(String uri, Map<String, String> fields) {

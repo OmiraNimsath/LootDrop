@@ -1,10 +1,13 @@
 package com.omiranimsath.lootdrop.game.web;
 
+import com.omiranimsath.lootdrop.account.RegionResolver;
+import com.omiranimsath.lootdrop.account.SignedInUser;
 import com.omiranimsath.lootdrop.game.GameLookupService;
-import com.omiranimsath.lootdrop.game.GameProperties;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
+import org.jspecify.annotations.Nullable;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -21,23 +24,25 @@ import org.springframework.web.bind.annotation.RestController;
 class GameController {
 
     private final GameLookupService lookup;
-    private final String country;
+    private final RegionResolver regions;
 
-    GameController(GameLookupService lookup, GameProperties properties) {
+    GameController(GameLookupService lookup, RegionResolver regions) {
         this.lookup = lookup;
-        // Until users can choose their region in settings, every price is for the default region.
-        this.country = properties.defaultCountry();
+        this.regions = regions;
     }
 
     /** Preview a pasted store link or app ID with its current price. */
     @PostMapping("/resolve")
-    GamePreviewResponse resolve(@Valid @RequestBody ResolveGameRequest request) {
+    GamePreviewResponse resolve(@Valid @RequestBody ResolveGameRequest request,
+            @AuthenticationPrincipal @Nullable SignedInUser user) {
+        String country = regions.regionFor(user);
         return GamePreviewResponse.from(lookup.preview(request.linkOrId(), country), country);
     }
 
     /** Search the store by name, for the search box. */
     @GetMapping("/search")
-    SearchResponse search(@RequestParam @NotBlank @Size(min = 2, max = 100) String q) {
-        return SearchResponse.from(lookup.search(q, country));
+    SearchResponse search(@RequestParam @NotBlank @Size(min = 2, max = 100) String q,
+            @AuthenticationPrincipal @Nullable SignedInUser user) {
+        return SearchResponse.from(lookup.search(q, regions.regionFor(user)));
     }
 }

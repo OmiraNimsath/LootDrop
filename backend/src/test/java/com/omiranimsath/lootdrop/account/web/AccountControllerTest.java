@@ -1,7 +1,11 @@
 package com.omiranimsath.lootdrop.account.web;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
@@ -10,9 +14,12 @@ import static org.springframework.security.test.web.servlet.request.SecurityMock
 import com.omiranimsath.lootdrop.account.AccountService;
 import com.omiranimsath.lootdrop.account.AppUser;
 import com.omiranimsath.lootdrop.account.EmailAlreadyRegisteredException;
+import com.omiranimsath.lootdrop.account.SettingsChange;
 import com.omiranimsath.lootdrop.account.SignedInUser;
+import com.omiranimsath.lootdrop.account.WrongPasswordException;
 import com.omiranimsath.lootdrop.security.SecurityConfig;
 import java.time.Instant;
+import java.util.Map;
 import java.util.Optional;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -22,6 +29,9 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
+import org.springframework.session.FindByIndexNameSessionRepository;
+import org.springframework.session.MapSession;
+import org.springframework.session.Session;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.test.web.servlet.assertj.MockMvcTester;
@@ -39,6 +49,9 @@ class AccountControllerTest {
 
     @MockitoBean
     private AccountService accounts;
+
+    @MockitoBean
+    private FindByIndexNameSessionRepository<Session> sessions;
 
     private static AppUser savedUser(long id) {
         AppUser user = new AppUser("ana@example.com", "{bcrypt}hash", "Ana", "LK",
@@ -130,6 +143,118 @@ class AccountControllerTest {
             assertThat(mvc.get().uri("/me").with(user(new SignedInUser(ana))))
                     .hasStatus(401)
                     .bodyJson().extractingPath("$.code").isEqualTo("UNAUTHENTICATED");
+        }
+    }
+
+    @Nested
+    class UpdateSettings {
+
+        private static final String WEBHOOK = "https://discord.com/api/webhooks/123456789/secret-token_abc";
+
+        private final AppUser ana = savedUser(7);
+
+        private MvcTestResult patch(String json) {
+            return mvc.patch().uri("/me").with(user(new SignedInUser(ana))).with(csrf())
+                    .contentType(MediaType.APPLICATION_JSON).content(json).exchange();
+        }
+
+        @Test
+        void needsSignIn() {
+            assertThat(mvc.patch().uri("/me").with(csrf()).contentType(MediaType.APPLICATION_JSON).content("{}"))
+                    .hasStatus(401);
+            verifyNoInteractions(accounts);
+        }
+
+        @Test
+        void passesTheChangeOnAndReturnsTheNewProfileWithoutTheWebhook() {
+            ana.setDiscordWebhookEncrypted("v1:AAAA");
+            when(accounts.updateSettings(eq(7L), any())).thenReturn(ana);
+
+            assertThat(patch("""
+                    { "countryCode": " us ", "discordWebhookUrl": "%s" }""".formatted(WEBHOOK)))
+                    .hasStatusOk()
+                    .bodyJson().satisfies(json -> {
+                        assertThat(json).extractingPath("$.discordWebhookConfigured").isEqualTo(true);
+                        assertThat(json).doesNotHavePath("$.discordWebhookUrl");
+                        assertThat(json).doesNotHavePath("$.discordWebhookEncrypted");
+                    });
+            verify(accounts).updateSettings(7, new SettingsChange(null, "US", null, null, WEBHOOK));
+        }
+
+        @Test
+        void anEmptyWebhookIsAllowedToRemoveIt() {
+            when(accounts.updateSettings(eq(7L), any())).thenReturn(ana);
+
+            assertThat(patch("{ \"discordWebhookUrl\": \"\" }")).hasStatusOk();
+            verify(accounts).updateSettings(7, new SettingsChange(null, null, null, null, ""));
+        }
+
+        @ParameterizedTest
+        @ValueSource(strings = {
+                // Webhooks only to Discord, over HTTPS: otherwise alerts could be sent anywhere.
+                "{ \"discordWebhookUrl\": \"https://evil.example/api/webhooks/1/abc\" }",
+                "{ \"discordWebhookUrl\": \"http://discord.com/api/webhooks/1/abc\" }",
+                "{ \"discordWebhookUrl\": \"https://discord.com.evil.example/api/webhooks/1/abc\" }",
+                "{ \"discordWebhookUrl\": \"https://discord.com/api/webhooks/1/abc?wait=true\" }",
+                "{ \"countryCode\": \"XX\" }",
+                "{ \"countryCode\": \"Sri Lanka\" }",
+                "{ \"displayName\": \"   \" }",
+                // 51 characters, one over the limit.
+                "{ \"displayName\": \"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\" }"
+        })
+        void rejectsInvalidInput(String json) {
+            assertThat(patch(json)).hasStatus(400).hasContentType(MediaType.APPLICATION_PROBLEM_JSON);
+            verifyNoInteractions(accounts);
+        }
+    }
+
+    @Nested
+    class DeleteAccount {
+
+        private final AppUser ana = savedUser(7);
+
+        private MvcTestResult delete(String password) {
+            return mvc.delete().uri("/me").with(user(new SignedInUser(ana))).with(csrf())
+                    .contentType(MediaType.APPLICATION_JSON).content("{ \"password\": \"%s\" }".formatted(password))
+                    .exchange();
+        }
+
+        @Test
+        void deletesTheAccountAndEverySessionItHas() {
+            when(accounts.deleteAccount(7, PASSWORD)).thenReturn("ana@example.com");
+            when(sessions.findByPrincipalName("ana@example.com"))
+                    .thenReturn(Map.of("laptop", new MapSession("laptop"), "phone", new MapSession("phone")));
+
+            assertThat(delete(PASSWORD)).hasStatus(204);
+            verify(sessions).deleteById("laptop");
+            verify(sessions).deleteById("phone");
+        }
+
+        @Test
+        void aWrongPasswordIs403AndSignsNothingOut() {
+            when(accounts.deleteAccount(anyLong(), anyString())).thenThrow(new WrongPasswordException());
+
+            assertThat(delete("wrong password here"))
+                    .hasStatus(403)
+                    .bodyJson().extractingPath("$.code").isEqualTo("WRONG_PASSWORD");
+            verifyNoInteractions(sessions);
+        }
+
+        @Test
+        void aMissingPasswordIs400() {
+            assertThat(mvc.delete().uri("/me").with(user(new SignedInUser(ana))).with(csrf())
+                    .contentType(MediaType.APPLICATION_JSON).content("{}"))
+                    .hasStatus(400);
+            verifyNoInteractions(accounts);
+        }
+
+        @Test
+        void withoutACsrfTokenIs403() {
+            assertThat(mvc.delete().uri("/me").with(user(new SignedInUser(ana)))
+                    .contentType(MediaType.APPLICATION_JSON).content("{ \"password\": \"x\" }"))
+                    .hasStatus(403)
+                    .bodyJson().extractingPath("$.code").isEqualTo("CSRF_TOKEN_INVALID");
+            verifyNoInteractions(accounts);
         }
     }
 }

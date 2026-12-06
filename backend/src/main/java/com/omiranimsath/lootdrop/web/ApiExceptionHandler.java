@@ -1,6 +1,8 @@
 package com.omiranimsath.lootdrop.web;
 
+import com.omiranimsath.lootdrop.account.AccountNotFoundException;
 import com.omiranimsath.lootdrop.account.EmailAlreadyRegisteredException;
+import com.omiranimsath.lootdrop.account.WrongPasswordException;
 import com.omiranimsath.lootdrop.game.GameNotFoundException;
 import com.omiranimsath.lootdrop.game.InvalidGameLinkException;
 import com.omiranimsath.lootdrop.security.TooManyLoginAttemptsException;
@@ -67,6 +69,17 @@ class ApiExceptionHandler extends ResponseEntityExceptionHandler {
     @ExceptionHandler(EmailAlreadyRegisteredException.class)
     ProblemDetail emailTaken(EmailAlreadyRegisteredException e) {
         return problem(HttpStatus.CONFLICT, "EMAIL_TAKEN", "An account with this email already exists. Try signing in.");
+    }
+
+    @ExceptionHandler(WrongPasswordException.class)
+    ProblemDetail wrongPassword(WrongPasswordException e) {
+        // 403, not 401: the user is signed in, and a 401 would make the frontend think the session ended.
+        return problem(HttpStatus.FORBIDDEN, "WRONG_PASSWORD", "The password is incorrect.");
+    }
+
+    @ExceptionHandler(AccountNotFoundException.class)
+    ProblemDetail accountNotFound(AccountNotFoundException e) {
+        return problem(HttpStatus.UNAUTHORIZED, "UNAUTHENTICATED", "Sign in to continue.");
     }
 
     @ExceptionHandler(BadCredentialsException.class)
