@@ -9,6 +9,10 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.AccessDeniedException;
+import org.springframework.security.authentication.BadCredentialsException;
+import org.springframework.security.core.AuthenticationException;
+import org.springframework.security.web.csrf.CsrfException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExceptionHandler;
@@ -24,6 +28,10 @@ import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExcep
  * Extending {@link ResponseEntityExceptionHandler} gives Spring's own errors (invalid JSON,
  * failed validation, missing parameters) the same format. The extra {@code code} field is a
  * stable value the frontend can check, unlike the human-readable {@code detail}.
+ *
+ * <p>Spring Security's rejections (401 and 403) are routed here too, by SecurityProblemHandler.
+ * When several handlers match, Spring picks the most specific exception type, so a wrong password
+ * gets BAD_CREDENTIALS, not the general UNAUTHENTICATED.
  */
 @RestControllerAdvice
 class ApiExceptionHandler extends ResponseEntityExceptionHandler {
@@ -52,6 +60,28 @@ class ApiExceptionHandler extends ResponseEntityExceptionHandler {
         return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE)
                 .header(HttpHeaders.RETRY_AFTER, RETRY_AFTER_SECONDS)
                 .body(body);
+    }
+
+    @ExceptionHandler(BadCredentialsException.class)
+    ProblemDetail badCredentials(BadCredentialsException e) {
+        // The same answer for an unknown email and a wrong password, so it doesn't reveal which emails have accounts.
+        return problem(HttpStatus.UNAUTHORIZED, "BAD_CREDENTIALS", "The email or password is incorrect.");
+    }
+
+    @ExceptionHandler(AuthenticationException.class)
+    ProblemDetail unauthenticated(AuthenticationException e) {
+        return problem(HttpStatus.UNAUTHORIZED, "UNAUTHENTICATED", "Sign in to continue.");
+    }
+
+    @ExceptionHandler(CsrfException.class)
+    ProblemDetail csrfRejected(CsrfException e) {
+        return problem(HttpStatus.FORBIDDEN, "CSRF_TOKEN_INVALID",
+                "The request had no valid CSRF token. Reload the page and try again.");
+    }
+
+    @ExceptionHandler(AccessDeniedException.class)
+    ProblemDetail accessDenied(AccessDeniedException e) {
+        return problem(HttpStatus.FORBIDDEN, "ACCESS_DENIED", "You are not allowed to do that.");
     }
 
     private static ProblemDetail problem(HttpStatus status, String code, String detail) {

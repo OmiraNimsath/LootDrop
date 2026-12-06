@@ -27,6 +27,15 @@ server:
     # Every endpoint lives under /api, so CloudFront can send /api/* to the backend
     # and everything else to the static frontend.
     context-path: /api
+    session:
+      # Signed-in users stay signed in for a week without activity. Each request restarts the clock.
+      timeout: 7d
+      cookie:
+        # HttpOnly: JavaScript can't read the session cookie, so a script injected into the page can't steal it.
+        http-only: true
+        # Lax: browsers don't send the cookie with requests from other sites, except top-level links.
+        # A second defence against CSRF, alongside the token.
+        same-site: lax
 
 management:
   endpoints:
