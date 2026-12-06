@@ -24,7 +24,7 @@ public record ResolveGameRequest(
     }
 
     /** The value to resolve, whichever field was given. Call only after validation. */
-    String linkOrId() {
+    public String linkOrId() {
         return appId != null ? appId.toString() : url;
     }
 }

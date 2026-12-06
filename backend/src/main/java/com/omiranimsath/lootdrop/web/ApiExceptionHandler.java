@@ -7,6 +7,10 @@ import com.omiranimsath.lootdrop.game.GameNotFoundException;
 import com.omiranimsath.lootdrop.game.InvalidGameLinkException;
 import com.omiranimsath.lootdrop.security.TooManyLoginAttemptsException;
 import com.omiranimsath.lootdrop.store.GameStoreUnavailableException;
+import com.omiranimsath.lootdrop.watch.AlreadyWatchingException;
+import com.omiranimsath.lootdrop.watch.NoPriceForTargetException;
+import com.omiranimsath.lootdrop.watch.WatchLimitReachedException;
+import com.omiranimsath.lootdrop.watch.WatchNotFoundException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpHeaders;
@@ -64,6 +68,28 @@ class ApiExceptionHandler extends ResponseEntityExceptionHandler {
         return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE)
                 .header(HttpHeaders.RETRY_AFTER, RETRY_AFTER_SECONDS)
                 .body(body);
+    }
+
+    @ExceptionHandler(WatchNotFoundException.class)
+    ProblemDetail watchNotFound(WatchNotFoundException e) {
+        return problem(HttpStatus.NOT_FOUND, "WATCH_NOT_FOUND", "There is no watch with that ID in your watchlist.");
+    }
+
+    @ExceptionHandler(AlreadyWatchingException.class)
+    ProblemDetail alreadyWatching(AlreadyWatchingException e) {
+        return problem(HttpStatus.CONFLICT, "ALREADY_WATCHING", "This game is already in your watchlist.");
+    }
+
+    @ExceptionHandler(WatchLimitReachedException.class)
+    ProblemDetail watchLimitReached(WatchLimitReachedException e) {
+        return problem(HttpStatus.CONFLICT, "WATCH_LIMIT_REACHED",
+                "You can watch up to " + e.getLimit() + " games. Remove one to add another.");
+    }
+
+    @ExceptionHandler(NoPriceForTargetException.class)
+    ProblemDetail noPriceForTarget(NoPriceForTargetException e) {
+        return problem(HttpStatus.UNPROCESSABLE_CONTENT, "NO_PRICE_FOR_TARGET",
+                "This game has no price in your region yet, so a target price can't be set. Try a discount rule.");
     }
 
     @ExceptionHandler(EmailAlreadyRegisteredException.class)

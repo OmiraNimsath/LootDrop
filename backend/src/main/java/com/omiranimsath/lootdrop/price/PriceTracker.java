@@ -75,6 +75,16 @@ public class PriceTracker {
         this.nextCheckAt = firstCheckAt;
     }
 
+    /** Starts checking again a tracker nobody was watching. Its schedule is set by the next recordCheck. */
+    public void activate() {
+        this.status = Status.ACTIVE;
+    }
+
+    /** Stops checking: nobody watches this game in this country any more. Its history is kept. */
+    public void markIdle() {
+        this.status = Status.IDLE;
+    }
+
     /**
      * Records a successful check.
      *

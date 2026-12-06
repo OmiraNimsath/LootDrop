@@ -15,6 +15,13 @@ public final class TestGames {
     public static final GameDetails COUNTER_STRIKE_2 = new GameDetails(Store.STEAM, "730", "Counter-Strike 2", "game",
             null, "https://store.steampowered.com/app/730/", true, false, "21 Aug, 2012", null);
 
+    /** A copy of {@code game} under another app ID, name and price, for tests that need several games. */
+    public static GameDetails withAppId(GameDetails game, String appId, Price price) {
+        return new GameDetails(game.store(), appId, game.name() + " " + appId, game.type(), game.headerImageUrl(),
+                "https://store.steampowered.com/app/" + appId + "/", game.free(), game.comingSoon(),
+                game.releaseDateText(), price);
+    }
+
     private TestGames() {
     }
 }
