@@ -15,7 +15,7 @@ import org.springframework.test.web.servlet.client.RestTestClient;
  * which checks the configuration as well as the code.
  *
  * <p>The auto-configured client's base URL already includes the servlet context path
- * ({@code http://localhost:<port>/api}), so most tests use short paths like {@code /hello}.
+ * ({@code http://localhost:<port>/api}), so most tests use short paths like {@code /actuator/health}.
  */
 @SpringBootTest(webEnvironment = WebEnvironment.RANDOM_PORT)
 @AutoConfigureRestTestClient
@@ -32,8 +32,8 @@ class LootDropApplicationTests {
     void endpointsAreServedOnlyUnderApiPrefix() {
         String root = "http://localhost:" + port;
 
-        client.get().uri(root + "/api/hello").exchange().expectStatus().isOk();
-        client.get().uri(root + "/hello").exchange().expectStatus().isNotFound();
+        client.get().uri(root + "/api/actuator/health").exchange().expectStatus().isOk();
+        client.get().uri(root + "/actuator/health").exchange().expectStatus().isNotFound();
     }
 
     @Test
@@ -49,13 +49,5 @@ class LootDropApplicationTests {
         client.get().uri("/actuator/health/readiness")
                 .exchange()
                 .expectStatus().isOk();
-    }
-
-    @Test
-    void helloEndpointIsServed() {
-        client.get().uri("/hello")
-                .exchange()
-                .expectStatus().isOk()
-                .expectBody().jsonPath("$.message").isEqualTo("Hello from LootDrop");
     }
 }

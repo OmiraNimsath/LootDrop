@@ -12,6 +12,7 @@ import org.springframework.boot.resttestclient.autoconfigure.AutoConfigureRestTe
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.SpringBootTest.WebEnvironment;
 import org.springframework.context.annotation.Import;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
@@ -55,6 +56,14 @@ class AuthFlowIntegrationTest {
                 .expectBody().jsonPath("$.code").isEqualTo("UNAUTHENTICATED");
 
         assertThat(browser.cookie(BrowserSession.CSRF_COOKIE)).isNotBlank();
+    }
+
+    @Test
+    void theCsrfCookieIsReadableFromEveryPageNotOnlyUnderApi() {
+        // The pages live at "/", "/watchlist"...; a cookie with Path=/api would be invisible to their JavaScript.
+        client.get().uri("/me").exchange()
+                .expectHeader().value(HttpHeaders.SET_COOKIE, cookie -> assertThat(cookie)
+                        .startsWith(BrowserSession.CSRF_COOKIE + "=").contains("Path=/").doesNotContain("Path=/api"));
     }
 
     @Test

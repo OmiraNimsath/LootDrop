@@ -38,7 +38,7 @@ npm run dev
 | Service | Address |
 |---|---|
 | Frontend (Vite) | http://localhost:5173 (Vite picks the next free port if 5173 is taken) |
-| API | http://localhost:8080/api, for example `/api/hello` and `/api/actuator/health` |
+| API | http://localhost:8080/api, for example `/api/actuator/health` and `/api/epic/free-games` |
 | PostgreSQL | `localhost:5432`, database, user and password `lootdrop` |
 | Queues (ElasticMQ) | http://localhost:19325 shows each queue and its message count |
 | Alert emails (Mailpit) | http://localhost:18025 shows every email the app sent; none leave your computer |
