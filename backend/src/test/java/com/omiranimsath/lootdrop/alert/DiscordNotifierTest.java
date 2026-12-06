@@ -12,6 +12,7 @@ import static com.github.tomakehurst.wiremock.core.WireMockConfiguration.wireMoc
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.github.tomakehurst.wiremock.http.Fault;
 import com.github.tomakehurst.wiremock.junit5.WireMockExtension;
 import java.net.URI;
 import java.time.Duration;
@@ -70,6 +71,18 @@ class DiscordNotifierTest {
 
         assertThatThrownBy(() -> notifier.send(WEBHOOK, MESSAGE))
                 .isInstanceOfSatisfying(DeliveryException.class, e -> assertThat(e.isPermanent()).isTrue());
+    }
+
+    @Test
+    void aNetworkErrorIsWorthRetryingAndTheErrorDoesNotRevealTheWebhookToken() {
+        discord.stubFor(post(urlPathEqualTo(PATH)).willReturn(aResponse().withFault(Fault.CONNECTION_RESET_BY_PEER)));
+
+        assertThatThrownBy(() -> notifier.send(WEBHOOK, MESSAGE))
+                .isInstanceOfSatisfying(DeliveryException.class, e -> {
+                    assertThat(e.isPermanent()).isFalse();
+                    // The message is stored in the notification row and logged.
+                    assertThat(e.getMessage()).startsWith("Discord could not be reached").doesNotContain("abc-DEF_789");
+                });
     }
 
     @Test

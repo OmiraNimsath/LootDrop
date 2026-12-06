@@ -59,7 +59,8 @@ public class DiscordNotifier {
         }
         // Only the path of the stored URL is used, appended to the configured Discord address.
         // Even a tampered database row can't make the server post somewhere else.
-        URI target = URI.create(discordBaseUrl.toString().replaceAll("/+$", "") + matcher.group(1));
+        String base = discordBaseUrl.toString();
+        URI target = URI.create((base.endsWith("/") ? base.substring(0, base.length() - 1) : base) + matcher.group(1));
         HttpStatusCode status;
         try {
             status = http.post().uri(target)
@@ -76,12 +77,23 @@ public class DiscordNotifier {
             throw new DeliveryException("Discord answered " + e.getStatusCode().value()
                     + (retryable ? "" : " (webhook invalid or deleted)"), !retryable, e);
         } catch (RestClientException e) {
-            throw new DeliveryException("Discord could not be reached: " + e.getMessage(), false, e);
+            // Not e.getMessage(): it contains the request URL, and so the webhook's secret token,
+            // which would end up in the notification row and the logs.
+            throw new DeliveryException("Discord could not be reached (" + rootCause(e).getClass().getSimpleName() + ")",
+                    false, e);
         }
         if (!status.is2xxSuccessful()) {
             // A redirect, which is never followed: alerts only go to the configured Discord host.
             throw new DeliveryException("Discord answered " + status.value() + " (not followed)", true);
         }
+    }
+
+    private static Throwable rootCause(Throwable e) {
+        Throwable cause = e;
+        while (cause.getCause() != null && cause.getCause() != cause) {
+            cause = cause.getCause();
+        }
+        return cause;
     }
 
     private static Map<String, Object> body(AlertMessage message) {
