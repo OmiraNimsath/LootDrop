@@ -56,9 +56,29 @@ management:
       enabled: true
 
 lootdrop:
+  aws:
+    region: ap-south-1
+    # Locally, LOOTDROP_AWS_ENDPOINT points at ElasticMQ (an SQS emulator). On AWS it is not set.
+    queues:
+      price-checks: lootdrop-price-checks
+      notifications: lootdrop-notifications
+      # A message that failed is delivered again after this. After 5 deliveries it goes to the
+      # queue's dead-letter queue.
+      retry-delay: 30s
   prices:
-    # How long after a check the next one is due. M2 adds the scheduler that does the checks.
+    # How long after a check the next one is due.
     check-interval: 6h
+    # How often the worker looks for due trackers and queues them.
+    schedule-delay: 60s
+    # A queued tracker isn't queued again for this long; if its check is lost, it is due again after.
+    claim-lease: 15m
+    max-claims-per-run: 1000
+    # Trackers per queue message. Their prices come from one batched Steam request.
+    trackers-per-message: 50
+    # After a failed check: try again in 15 min, then 30, 60, ... up to check-interval.
+    first-retry-delay: 15m
+    # Name, image and release status are fetched again at most once a day.
+    details-max-age: 24h
   watches:
     # Each watched game costs store requests, so one account may watch at most this many.
     max-per-user: 200
