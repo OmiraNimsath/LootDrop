@@ -13,7 +13,7 @@ LootDrop watches PC game prices and tells you when to buy.
 | Area | Choice |
 |---|---|
 | Backend | Java 25, Spring Boot 4, PostgreSQL 18 with Flyway, Amazon SQS |
-| Frontend | React, TypeScript, Vite, Tailwind CSS |
+| Frontend | React 19, TypeScript, Vite, Tailwind CSS 4, React Router, TanStack Query, Recharts |
 | Infrastructure | Terraform on AWS (`ap-south-1`) |
 | CI/CD | GitHub Actions with OIDC to AWS |
 

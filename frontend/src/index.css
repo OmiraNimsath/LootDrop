@@ -1,6 +1,141 @@
 @import 'tailwindcss';
 
+/*
+ * Dark mode follows a "dark" class on <html> instead of only the device setting, so a saved
+ * choice can override it. public/theme-init.js sets the class before the first paint.
+ */
+@custom-variant dark (&:where(.dark, .dark *));
+
+/*
+ * Colour tokens from the brief (section 9.2). Three were darkened or lightened to pass WCAG AA
+ * (4.5:1 for normal text) on every surface: light --faint (#8b8b9c), light --deal (#b45309) and
+ * dark --faint (#6e6e7e).
+ */
 :root {
-  /* Lets the browser draw scrollbars and form controls to match the light or dark theme. */
-  color-scheme: light dark;
+  color-scheme: light;
+  --bg: #f8f8fa;
+  --surface: #ffffff;
+  --raised: #f0f0f4;
+  --line: rgb(17 17 27 / 0.08);
+  --line-strong: rgb(17 17 27 / 0.16);
+  --fg: #16161d;
+  --muted: #55556a;
+  --faint: #6b6b7e;
+  --accent: #6d28d9;
+  --accent-ink: #ffffff;
+  --accent-soft: rgb(109 40 217 / 0.08);
+  --deal: #a74c07;
+  --deal-ink: #ffffff;
+  --deal-soft: rgb(180 83 9 / 0.1);
+  --success: #047857;
+  --danger: #be123c;
+  --shadow: 0 1px 2px rgb(17 17 27 / 0.04), 0 4px 16px rgb(17 17 27 / 0.06);
+}
+
+/* Dark surfaces have a slight cool violet tint. */
+.dark {
+  color-scheme: dark;
+  --bg: #0b0b10;
+  --surface: #13131a;
+  --raised: #1b1b24;
+  --line: rgb(255 255 255 / 0.08);
+  --line-strong: rgb(255 255 255 / 0.16);
+  --fg: #ececf1;
+  --muted: #a3a3b2;
+  --faint: #8b8b9b;
+  --accent: #a78bfa;
+  --accent-ink: #160a2e;
+  --accent-soft: rgb(167 139 250 / 0.12);
+  --deal: #fbbf24;
+  --deal-ink: #1f1400;
+  --deal-soft: rgb(251 191 36 / 0.12);
+  --success: #34d399;
+  --danger: #fb7185;
+  --shadow: 0 1px 2px rgb(0 0 0 / 0.3), 0 8px 24px rgb(0 0 0 / 0.25);
+}
+
+/* Tailwind colour names for the tokens: bg-surface, text-muted, border-line, bg-accent... */
+@theme inline {
+  --color-bg: var(--bg);
+  --color-surface: var(--surface);
+  --color-raised: var(--raised);
+  --color-line: var(--line);
+  --color-line-strong: var(--line-strong);
+  --color-fg: var(--fg);
+  --color-muted: var(--muted);
+  --color-faint: var(--faint);
+  --color-accent: var(--accent);
+  --color-accent-ink: var(--accent-ink);
+  --color-accent-soft: var(--accent-soft);
+  --color-deal: var(--deal);
+  --color-deal-ink: var(--deal-ink);
+  --color-deal-soft: var(--deal-soft);
+  --color-success: var(--success);
+  --color-danger: var(--danger);
+  --shadow-soft: var(--shadow);
+}
+
+@theme {
+  --font-sans: 'Geist Variable', ui-sans-serif, system-ui, sans-serif;
+  --font-mono: 'Geist Mono Variable', ui-monospace, monospace;
+  /* Cards 14px, buttons 10px; chips and badges stay pill-shaped (rounded-full). */
+  --radius-card: 14px;
+  --radius-button: 10px;
+  --animate-rise: rise 320ms cubic-bezier(0.2, 0.7, 0.2, 1) both;
+  --animate-sweep: sweep 6s linear infinite;
+
+  @keyframes rise {
+    from {
+      opacity: 0;
+      transform: translateY(6px);
+    }
+  }
+
+  @keyframes sweep {
+    to {
+      transform: rotate(360deg);
+    }
+  }
+}
+
+@layer base {
+  html {
+    background: var(--bg);
+    color: var(--fg);
+    font-family: var(--font-sans);
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  body {
+    min-height: 100dvh;
+  }
+
+  /* A visible focus ring for keyboard users only. */
+  :focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
+
+  ::selection {
+    background: var(--accent-soft);
+  }
+}
+
+/* Prices, percentages, countdowns and timestamps: Geist Mono with figures of equal width. */
+@utility num {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+/* People who ask their device for less motion get none: no entrance animations, no radar sweep. */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  ::before,
+  ::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
 }
