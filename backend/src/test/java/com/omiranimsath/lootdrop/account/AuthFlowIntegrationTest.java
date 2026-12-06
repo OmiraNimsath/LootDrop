@@ -139,6 +139,24 @@ class AuthFlowIntegrationTest {
     }
 
     @Test
+    void fiveWrongPasswordsBlockSignInForThatEmailEvenWithTheRightPassword() {
+        BrowserSession browser = BrowserSession.open(client);
+        browser.postJson("/auth/register", Map.of("email", "ida@example.com", "password", PASSWORD, "displayName", "Ida"))
+                .expectStatus().isCreated();
+        for (int i = 0; i < 5; i++) {
+            browser.signIn("ida@example.com", "wrong guess " + i).expectStatus().isUnauthorized();
+        }
+
+        browser.signIn("ida@example.com", PASSWORD)
+                .expectStatus().isEqualTo(429)
+                .expectHeader().exists("Retry-After")
+                .expectBody().jsonPath("$.code").isEqualTo("TOO_MANY_ATTEMPTS");
+
+        // Other accounts are not affected.
+        BrowserSession.signedIn(client, "jon@example.com", PASSWORD).get("/me").expectStatus().isOk();
+    }
+
+    @Test
     void anEmailCanOnlyBeRegisteredOnceInAnyLetterCase() {
         BrowserSession browser = BrowserSession.open(client);
         Map<String, String> first = Map.of("email", "dev@example.com", "password", PASSWORD, "displayName", "Dev");
