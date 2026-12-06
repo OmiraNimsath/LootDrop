@@ -12,7 +12,7 @@ LootDrop watches PC game prices and tells you when to buy.
 
 | Area | Choice |
 |---|---|
-| Backend | Java 21, Spring Boot 3, PostgreSQL, Amazon SQS |
+| Backend | Java 25, Spring Boot 4, PostgreSQL 18 with Flyway, Amazon SQS |
 | Frontend | React, TypeScript, Vite, Tailwind CSS |
 | Infrastructure | Terraform on AWS (`ap-south-1`) |
 | CI/CD | GitHub Actions with OIDC to AWS |
@@ -25,7 +25,7 @@ You need **Docker** and **Node.js 26+**.
 # 1. Once: create your local settings (git-ignored)
 cp .env.example .env
 
-# 2. Start the API and PostgreSQL in containers
+# 2. Start the API and PostgreSQL in containers (the API creates its tables on startup)
 docker compose up --build -d
 
 # 3. Start the frontend dev server, then open the URL it prints
@@ -48,16 +48,23 @@ Stop everything with `docker compose down`. Add `--volumes` to also delete the d
 
 ### Backend without Docker
 
-With **JDK 25+** installed you can run the API directly. Maven comes with the project (`mvnw`).
+With **JDK 25+** installed you can run the API directly. Maven comes with the project (`mvnw`). The API still needs PostgreSQL, so start only that container:
 
 ```bash
+docker compose up -d postgres
 cd backend
 ./mvnw spring-boot:run
 ```
 
+The API connects to `localhost:5432` by default. If you changed `POSTGRES_PORT` in `.env`, export it in your shell too.
+
+### Database changes
+
+The schema is created by [Flyway](https://documentation.red-gate.com/flyway) migrations in `backend/src/main/resources/db/migration/`, applied in version order when the API starts. To change the schema, add a new `V<next number>__<description>.sql` file. Never edit a migration that has already been merged: Flyway records a checksum of each applied file and refuses to start if one changes. Hibernate checks on startup that the Java entities match the tables, and stops with an error if they don't.
+
 ### Checks
 
-These are the same commands CI runs.
+These are the same commands CI runs. Backend tests start a throwaway PostgreSQL with [Testcontainers](https://testcontainers.com/), so **Docker must be running**.
 
 | Where | Command | What it does |
 |---|---|---|
