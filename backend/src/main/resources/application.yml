@@ -5,6 +5,22 @@ spring:
     virtual:
       # Handle each request on a cheap virtual thread instead of a pooled platform thread.
       enabled: true
+  datasource:
+    # Defaults for running the API on your computer against the compose PostgreSQL.
+    # In containers and on AWS, SPRING_DATASOURCE_URL, _USERNAME and _PASSWORD override these.
+    url: jdbc:postgresql://localhost:${POSTGRES_PORT:5432}/lootdrop
+    username: lootdrop
+    password: ${POSTGRES_PASSWORD:lootdrop}
+  flyway:
+    # Fail on a misnamed migration file instead of silently skipping it.
+    validate-migration-naming: true
+  jpa:
+    # Flyway owns the schema. Hibernate only checks that the entities match it, and refuses to start if not.
+    hibernate:
+      ddl-auto: validate
+    # Don't keep a database session open while the HTTP response is written. Every query
+    # happens inside the service layer, so a slow client can't hold a connection.
+    open-in-view: false
 
 server:
   servlet:
