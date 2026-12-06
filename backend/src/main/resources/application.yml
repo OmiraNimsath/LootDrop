@@ -56,6 +56,12 @@ management:
       enabled: true
 
 lootdrop:
+  prices:
+    # How long after a check the next one is due. M2 adds the scheduler that does the checks.
+    check-interval: 6h
+  watches:
+    # Each watched game costs store requests, so one account may watch at most this many.
+    max-per-user: 200
   encryption:
     # AES-256 key for secrets stored in the database (Discord webhook URLs). Required: the API
     # refuses to start without it. Locally it comes from .env; on AWS from Secrets Manager.
