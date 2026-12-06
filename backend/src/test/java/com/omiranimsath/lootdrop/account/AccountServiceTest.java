@@ -45,6 +45,13 @@ class AccountServiceTest {
     }
 
     @Test
+    void theCreationTimeIsWholeMicrosecondsLikePostgresStoresIt() {
+        AppUser user = service.register("ana@example.com", PASSWORD, "Ana");
+
+        assertThat(user.getCreatedAt().getNano() % 1_000).isZero();
+    }
+
+    @Test
     void theSamePasswordGetsADifferentHashEachTime() {
         // BCrypt adds a random salt, so equal passwords can't be spotted in the table.
         String first = service.register("a@example.com", PASSWORD, "A").getPasswordHash();

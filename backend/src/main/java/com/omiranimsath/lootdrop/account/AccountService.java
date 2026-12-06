@@ -2,6 +2,7 @@ package com.omiranimsath.lootdrop.account;
 
 import com.omiranimsath.lootdrop.game.GameProperties;
 import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.Optional;
 import org.hibernate.exception.ConstraintViolationException;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -35,8 +36,10 @@ public class AccountService {
         if (users.existsByEmail(normalizedEmail)) {
             throw new EmailAlreadyRegisteredException();
         }
+        // PostgreSQL keeps microseconds; truncating here means the time returned now equals the one read back later.
+        Instant now = Instant.now().truncatedTo(ChronoUnit.MICROS);
         AppUser user = new AppUser(normalizedEmail, passwordEncoder.encode(password), displayName.strip(),
-                defaultCountry, Instant.now());
+                defaultCountry, now);
         try {
             return users.saveAndFlush(user);
         } catch (DataIntegrityViolationException e) {
