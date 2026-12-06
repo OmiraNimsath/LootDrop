@@ -8,7 +8,6 @@ import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
-import org.springframework.security.config.annotation.web.configurers.CsrfConfigurer;
 import org.springframework.security.config.annotation.web.configurers.RequestCacheConfigurer;
 import org.springframework.security.crypto.factory.PasswordEncoderFactories;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -16,6 +15,7 @@ import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
 import org.springframework.security.web.authentication.logout.HttpStatusReturningLogoutSuccessHandler;
 import org.springframework.security.web.authentication.www.BasicAuthenticationFilter;
+import org.springframework.security.web.csrf.CookieCsrfTokenRepository;
 import org.springframework.security.web.servlet.util.matcher.PathPatternRequestMatcher;
 import org.springframework.security.web.util.matcher.RequestMatcher;
 import org.springframework.web.servlet.HandlerExceptionResolver;
@@ -57,11 +57,11 @@ public class SecurityConfig {
                         // ...and this week's Epic free games.
                         .requestMatchers(HttpMethod.GET, "/epic/free-games").permitAll()
                         .requestMatchers("/actuator/health/**", "/actuator/info").permitAll()
-                        // M0 smoke-test endpoint; removed when the frontend stops using it.
-                        .requestMatchers("/hello").permitAll()
                         .anyRequest().authenticated())
                 // spa(): the token cookie is readable by JavaScript, and the token is accepted from the header.
-                .csrf(CsrfConfigurer::spa)
+                // The cookie's path is "/" rather than the default "/api": the pages are served from "/",
+                // and JavaScript there can only read cookies whose path covers the page.
+                .csrf(csrf -> csrf.spa().csrfTokenRepository(csrfTokens()))
                 .addFilterAfter(new CsrfCookieFilter(), BasicAuthenticationFilter.class)
                 .addFilterBefore(new LoginRateLimitFilter(loginRequest, loginLimiter, exceptionResolver),
                         UsernamePasswordAuthenticationFilter.class)
@@ -91,6 +91,12 @@ public class SecurityConfig {
                 // The frontend does its own navigation, so that would only create sessions for nothing.
                 .requestCache(RequestCacheConfigurer::disable);
         return http.build();
+    }
+
+    private static CookieCsrfTokenRepository csrfTokens() {
+        CookieCsrfTokenRepository tokens = CookieCsrfTokenRepository.withHttpOnlyFalse();
+        tokens.setCookieCustomizer(cookie -> cookie.path("/"));
+        return tokens;
     }
 
     @Bean
