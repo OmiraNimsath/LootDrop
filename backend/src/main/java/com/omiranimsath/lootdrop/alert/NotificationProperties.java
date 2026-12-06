@@ -14,6 +14,7 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
  * @param webBaseUrl      the frontend's address, for links in alerts
  * @param discordBaseUrl  where Discord webhooks are sent. Only the path of a user's webhook URL
  *                        is used, so alerts can only ever go to this host.
+ * @param testCooldown    how long a user waits between test notifications
  * @param mail            email settings
  */
 @ConfigurationProperties("lootdrop.notifications")
@@ -23,6 +24,7 @@ public record NotificationProperties(
         Duration requeueAfter,
         URI webBaseUrl,
         URI discordBaseUrl,
+        Duration testCooldown,
         Mail mail) {
 
     /**

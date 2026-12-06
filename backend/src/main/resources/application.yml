@@ -109,6 +109,8 @@ lootdrop:
     web-base-url: ${LOOTDROP_WEB_BASE_URL:http://localhost:5173}
     # Discord webhooks are only ever sent here; a saved webhook URL only supplies the path.
     discord-base-url: https://discord.com
+    # "Send a test alert" in settings: at most one per user per this long.
+    test-cooldown: 1m
     mail:
       # smtp (Mailpit locally) or ses (Amazon SES on AWS).
       transport: ${LOOTDROP_MAIL_TRANSPORT:smtp}
