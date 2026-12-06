@@ -25,7 +25,7 @@ You need **Docker** and **Node.js 26+**.
 # 1. Once: create your local settings (git-ignored)
 cp .env.example .env
 
-# 2. Start the API and PostgreSQL in containers (the API creates its tables on startup)
+# 2. Start the API, the worker, PostgreSQL and the queue emulator (the API creates its tables on startup)
 docker compose up --build -d
 
 # 3. Start the frontend dev server, then open the URL it prints
@@ -39,10 +39,13 @@ npm run dev
 | Frontend (Vite) | http://localhost:5173 (Vite picks the next free port if 5173 is taken) |
 | API | http://localhost:8080/api, for example `/api/hello` and `/api/actuator/health` |
 | PostgreSQL | `localhost:5432`, database, user and password `lootdrop` |
+| Queues (ElasticMQ) | http://localhost:19325 shows each queue and its message count |
 
 The Vite dev server forwards `/api` requests to the API, so the browser sees one origin, as it will in production.
 
-**Port already in use?** Change `API_PORT` or `POSTGRES_PORT` in `.env`. Docker Compose and Vite both read that file, so nothing else needs to change.
+The **worker** is the same image as the API, started with the `worker` profile. Every minute it finds games whose price check is due and queues them; it then reads the queue, asks Steam for the prices in batches, and records them. Locally the queues run in [ElasticMQ](https://github.com/softwaremill/elasticmq), an open-source SQS emulator with the same API, so the code is the same as on AWS.
+
+**Port already in use?** Change `API_PORT`, `POSTGRES_PORT` or `ELASTICMQ_PORT` in `.env`. Docker Compose and Vite both read that file, so nothing else needs to change.
 
 Stop everything with `docker compose down`. Add `--volumes` to also delete the database.
 

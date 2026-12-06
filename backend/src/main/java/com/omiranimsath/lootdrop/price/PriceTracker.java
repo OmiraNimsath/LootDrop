@@ -97,6 +97,12 @@ public class PriceTracker {
         this.consecutiveFailures = 0;
     }
 
+    /** Records a check that failed because the store didn't answer. */
+    public void recordFailure(Instant nextCheckAt) {
+        this.consecutiveFailures++;
+        this.nextCheckAt = nextCheckAt;
+    }
+
     public @Nullable Long getId() {
         return id;
     }

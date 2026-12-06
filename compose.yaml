@@ -4,13 +4,16 @@
 #   docker compose up --build -d
 #
 # Then start the frontend with `npm run dev` in frontend/. See README "Run locally".
-# More services (Mailpit for email, an SQS emulator) are added when the code needs them.
+#
+# Services: api (the REST API), worker (scheduled price checks and queue consumers, the same
+# image with the "worker" profile), postgres, and elasticmq (an open-source SQS emulator).
 name: lootdrop
 
 services:
   api:
     build: ./backend
     environment:
+      SPRING_PROFILES_ACTIVE: api
       # Inside the compose network the database's host name is its service name, "postgres".
       SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/lootdrop
       SPRING_DATASOURCE_USERNAME: lootdrop
@@ -24,6 +27,37 @@ services:
     ports:
       # Bound to 127.0.0.1 so only this computer can reach it, not the whole network.
       - "127.0.0.1:${API_PORT:-8080}:8080"
+
+  worker:
+    # The same image as the API, started with the worker profile. No port is published: nothing
+    # calls it, it reads queues and runs scheduled jobs.
+    build: ./backend
+    environment:
+      SPRING_PROFILES_ACTIVE: worker
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/lootdrop
+      SPRING_DATASOURCE_USERNAME: lootdrop
+      SPRING_DATASOURCE_PASSWORD: ${POSTGRES_PASSWORD:-lootdrop}
+      LOOTDROP_ENCRYPTION_KEY: ${LOOTDROP_ENCRYPTION_KEY:?Set LOOTDROP_ENCRYPTION_KEY in .env; copy it from .env.example}
+      LOOTDROP_AWS_ENDPOINT: http://elasticmq:9324
+    depends_on:
+      postgres:
+        condition: service_healthy
+      elasticmq:
+        condition: service_started
+      # The API runs the Flyway migrations first; starting after it avoids two migrations at once.
+      api:
+        condition: service_started
+
+  elasticmq:
+    # Stands in for Amazon SQS locally. Same API, so the code is the same as on AWS.
+    image: softwaremill/elasticmq-native:1.7.1
+    volumes:
+      - ./local/elasticmq.conf:/opt/elasticmq.conf:ro
+    ports:
+      # The SQS API, for looking at queues from the host (for example with the AWS CLI).
+      - "127.0.0.1:${ELASTICMQ_PORT:-19324}:9324"
+      # A small web page listing the queues and their message counts.
+      - "127.0.0.1:${ELASTICMQ_UI_PORT:-19325}:9325"
 
   postgres:
     image: postgres:18-alpine

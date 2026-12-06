@@ -3,6 +3,8 @@ package com.omiranimsath.lootdrop.price;
 import com.omiranimsath.lootdrop.game.Game;
 import jakarta.persistence.LockModeType;
 import java.time.Instant;
+import java.util.Collection;
+import java.util.List;
 import java.util.Optional;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
@@ -12,6 +14,10 @@ import org.springframework.data.jpa.repository.Query;
 public interface PriceTrackerRepository extends JpaRepository<PriceTracker, Long> {
 
     Optional<PriceTracker> findByGameAndCountryCode(Game game, String countryCode);
+
+    /** Trackers with their games, in one query. */
+    @Query("SELECT t FROM PriceTracker t JOIN FETCH t.game WHERE t.id IN :ids")
+    List<PriceTracker> findAllWithGameByIdIn(Collection<Long> ids);
 
     /**
      * The tracker, with its row locked (SELECT ... FOR UPDATE) until the transaction ends, so
