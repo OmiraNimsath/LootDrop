@@ -49,4 +49,15 @@ public interface WatchRepository extends JpaRepository<Watch, Long> {
             ORDER BY coalesce(t.lastPrice.discountPercent, -1) DESC, w.createdAt DESC, w.id DESC""",
             countQuery = "SELECT count(w) FROM Watch w WHERE w.userId = :userId")
     Page<Watch> findBiggestDiscountFirst(long userId, Pageable page);
+
+    /**
+     * The user's watches of one game, newest first: the game page uses it to find the watch. Usually
+     * one; more only if the user watched the game again after changing region.
+     */
+    @Query(value = """
+            SELECT w FROM Watch w JOIN FETCH w.tracker t JOIN FETCH t.game g
+            WHERE w.userId = :userId AND g.id = :gameId
+            ORDER BY w.createdAt DESC, w.id DESC""",
+            countQuery = "SELECT count(w) FROM Watch w WHERE w.userId = :userId AND w.tracker.game.id = :gameId")
+    Page<Watch> findByGame(long userId, long gameId, Pageable page);
 }

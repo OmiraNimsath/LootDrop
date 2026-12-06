@@ -11,7 +11,9 @@ import jakarta.validation.Valid;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.Pattern;
+import jakarta.validation.constraints.Positive;
 import java.util.Locale;
+import org.jspecify.annotations.Nullable;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -60,15 +62,20 @@ class WatchController {
     /**
      * One page of the watchlist.
      *
-     * @param sort "newest" (default) or "discount" (biggest discount first)
+     * @param sort   "newest" (default) or "discount" (biggest discount first)
+     * @param gameId only the watches of this game (LootDrop's game ID), newest first; the game page
+     *               uses it to find the watch behind a "/games/{id}" link
      */
     @GetMapping
     WatchPageResponse list(@AuthenticationPrincipal SignedInUser user,
             @RequestParam(defaultValue = "0") @Min(0) @Max(1_000) int page,
             @RequestParam(defaultValue = "24") @Min(1) @Max(100) int size,
-            @RequestParam(defaultValue = "newest") @Pattern(regexp = "newest|discount") String sort) {
+            @RequestParam(defaultValue = "newest") @Pattern(regexp = "newest|discount") String sort,
+            @RequestParam(required = false) @Nullable @Positive Long gameId) {
         WatchSort order = sort.equals("discount") ? WatchSort.BIGGEST_DISCOUNT : WatchSort.NEWEST;
-        return WatchPageResponse.from(watches.list(user.getUserId(), order, page, size));
+        return WatchPageResponse.from(gameId == null
+                ? watches.list(user.getUserId(), order, page, size)
+                : watches.list(user.getUserId(), gameId, order, page, size));
     }
 
     @GetMapping("/{id}")

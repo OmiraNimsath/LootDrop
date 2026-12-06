@@ -78,7 +78,16 @@ public class WatchService {
 
     @Transactional(readOnly = true)
     public Page<Watch> list(long userId, WatchSort sort, int page, int size) {
+        return list(userId, null, sort, page, size);
+    }
+
+    /** @param gameId only this game's watches; null for all */
+    @Transactional(readOnly = true)
+    public Page<Watch> list(long userId, @Nullable Long gameId, WatchSort sort, int page, int size) {
         PageRequest request = PageRequest.of(page, size);
+        if (gameId != null) {
+            return watches.findByGame(userId, gameId, request);
+        }
         return switch (sort) {
             case NEWEST -> watches.findNewestFirst(userId, request);
             case BIGGEST_DISCOUNT -> watches.findBiggestDiscountFirst(userId, request);

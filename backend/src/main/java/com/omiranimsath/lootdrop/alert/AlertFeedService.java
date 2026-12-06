@@ -45,7 +45,19 @@ public class AlertFeedService {
     /** One page of the user's alerts, newest first. Two queries per page, whatever its size. */
     @Transactional(readOnly = true)
     public Page<AlertEvent> feed(long userId, int page, int size) {
-        Page<String> keys = notifications.findEventKeys(userId, PageRequest.of(page, size));
+        return feed(userId, null, page, size);
+    }
+
+    /**
+     * Like {@link #feed(long, int, int)}, optionally for one watch only.
+     *
+     * @param watchId only this watch's alerts; null for all. Another user's watch simply has none.
+     */
+    @Transactional(readOnly = true)
+    public Page<AlertEvent> feed(long userId, @Nullable Long watchId, int page, int size) {
+        PageRequest request = PageRequest.of(page, size);
+        Page<String> keys = watchId == null ? notifications.findEventKeys(userId, request)
+                : notifications.findEventKeysForWatch(userId, watchId, request);
         if (keys.isEmpty()) {
             return new PageImpl<>(List.of(), keys.getPageable(), keys.getTotalElements());
         }

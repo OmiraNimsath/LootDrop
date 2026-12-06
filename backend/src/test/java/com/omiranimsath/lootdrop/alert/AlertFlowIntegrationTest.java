@@ -99,6 +99,9 @@ class AlertFlowIntegrationTest {
     private JdbcClient jdbc;
 
     @Autowired
+    private AlertFeedService feed;
+
+    @Autowired
     private JsonMapper json;
 
     @Autowired
@@ -167,6 +170,10 @@ class AlertFlowIntegrationTest {
         await().atMost(WAIT).until(() -> notifications(watch).equals(List.of("EMAIL SENT 1", "DISCORD SENT 1")));
         assertThat(emailsTo("alert-ann@example.com")).containsExactly("Game 1245620 is 50% off");
         assertThat(discordPosts(path)).isEqualTo(1);
+        // The game page lists this watch's alerts: this one, once, and none for a watch of nobody's.
+        assertThat(feed.feed(watch.getUserId(), watch.getId(), 0, 10).getContent())
+                .extracting(AlertFeedService.AlertEvent::type).containsExactly(NotificationType.DISCOUNT_STARTED);
+        assertThat(feed.feed(watch.getUserId(), watch.getId() + 1000, 0, 10).getTotalElements()).isZero();
         // The embed shows the lowest price LootDrop recorded, which is this one.
         discord.verify(postRequestedFor(urlPathEqualTo(path))
                 .withRequestBody(matchingJsonPath("$.embeds[0].fields[3].name", equalTo("Lowest tracked")))
