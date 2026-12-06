@@ -5,6 +5,7 @@ import com.omiranimsath.lootdrop.account.EmailAlreadyRegisteredException;
 import com.omiranimsath.lootdrop.account.WrongPasswordException;
 import com.omiranimsath.lootdrop.game.GameNotFoundException;
 import com.omiranimsath.lootdrop.game.InvalidGameLinkException;
+import com.omiranimsath.lootdrop.game.UnknownGameException;
 import com.omiranimsath.lootdrop.security.TooManyLoginAttemptsException;
 import com.omiranimsath.lootdrop.store.GameStoreUnavailableException;
 import com.omiranimsath.lootdrop.watch.AlreadyWatchingException;
@@ -58,6 +59,11 @@ class ApiExceptionHandler extends ResponseEntityExceptionHandler {
     @ExceptionHandler(GameNotFoundException.class)
     ProblemDetail gameNotFound(GameNotFoundException e) {
         return problem(HttpStatus.NOT_FOUND, "GAME_NOT_FOUND", "The store has no game with that ID.");
+    }
+
+    @ExceptionHandler(UnknownGameException.class)
+    ProblemDetail unknownGame(UnknownGameException e) {
+        return problem(HttpStatus.NOT_FOUND, "GAME_NOT_FOUND", "LootDrop has no game with that ID.");
     }
 
     @ExceptionHandler(GameStoreUnavailableException.class)
