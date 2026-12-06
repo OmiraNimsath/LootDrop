@@ -38,7 +38,7 @@ class DiscordNotifierTest {
     @BeforeEach
     void setUp() {
         notifier = new DiscordNotifier(RestClient.builder(), new NotificationProperties(5, 100, Duration.ofMinutes(30),
-                URI.create("https://lootdrop.example"), URI.create(discord.baseUrl()),
+                URI.create("https://lootdrop.example"), URI.create(discord.baseUrl()), Duration.ofMinutes(1),
                 new NotificationProperties.Mail("smtp", "alerts@lootdrop.example")));
     }
 

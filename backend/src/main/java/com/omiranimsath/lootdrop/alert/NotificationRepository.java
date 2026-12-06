@@ -2,6 +2,8 @@ package com.omiranimsath.lootdrop.alert;
 
 import jakarta.persistence.LockModeType;
 import java.time.Instant;
+import java.util.Collection;
+import java.util.List;
 import java.util.Optional;
 import org.jspecify.annotations.Nullable;
 import org.springframework.data.domain.Page;
@@ -31,6 +33,19 @@ public interface NotificationRepository extends JpaRepository<Notification, Long
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     Optional<Notification> findWithLockById(long id);
 
-    /** A user's alerts, newest first, for the alerts feed. */
+    /** A user's notifications, newest first. */
     Page<Notification> findByUserIdOrderByCreatedAtDescIdDesc(long userId, Pageable page);
+
+    /**
+     * One page of a user's alerts, newest first, as event keys: an alert sent by email and to
+     * Discord is two rows but one entry in the feed.
+     */
+    @Query(value = """
+            SELECT n.eventKey FROM Notification n WHERE n.userId = :userId
+            GROUP BY n.eventKey
+            ORDER BY max(n.createdAt) DESC, max(n.id) DESC""",
+            countQuery = "SELECT count(DISTINCT n.eventKey) FROM Notification n WHERE n.userId = :userId")
+    Page<String> findEventKeys(long userId, Pageable page);
+
+    List<Notification> findByUserIdAndEventKeyIn(long userId, Collection<String> eventKeys);
 }

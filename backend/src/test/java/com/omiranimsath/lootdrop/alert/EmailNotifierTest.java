@@ -19,7 +19,8 @@ class EmailNotifierTest {
         this.text = text;
         this.html = html;
     }, new NotificationProperties(5, 100, Duration.ofMinutes(30), URI.create("https://lootdrop.example"),
-            URI.create("https://discord.com"), new NotificationProperties.Mail("smtp", "alerts@lootdrop.example")));
+            URI.create("https://discord.com"), Duration.ofMinutes(1),
+            new NotificationProperties.Mail("smtp", "alerts@lootdrop.example")));
 
     @Test
     void sendsTextAndHtmlWithTheLinkAndTheSettingsLink() {

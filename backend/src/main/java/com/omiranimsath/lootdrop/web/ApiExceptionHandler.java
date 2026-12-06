@@ -3,6 +3,8 @@ package com.omiranimsath.lootdrop.web;
 import com.omiranimsath.lootdrop.account.AccountNotFoundException;
 import com.omiranimsath.lootdrop.account.EmailAlreadyRegisteredException;
 import com.omiranimsath.lootdrop.account.WrongPasswordException;
+import com.omiranimsath.lootdrop.alert.NoAlertChannelsException;
+import com.omiranimsath.lootdrop.alert.TooManyTestNotificationsException;
 import com.omiranimsath.lootdrop.game.GameNotFoundException;
 import com.omiranimsath.lootdrop.game.InvalidGameLinkException;
 import com.omiranimsath.lootdrop.game.UnknownGameException;
@@ -96,6 +98,22 @@ class ApiExceptionHandler extends ResponseEntityExceptionHandler {
     ProblemDetail noPriceForTarget(NoPriceForTargetException e) {
         return problem(HttpStatus.UNPROCESSABLE_CONTENT, "NO_PRICE_FOR_TARGET",
                 "This game has no price in your region yet, so a target price can't be set. Try a discount rule.");
+    }
+
+    @ExceptionHandler(NoAlertChannelsException.class)
+    ProblemDetail noAlertChannels(NoAlertChannelsException e) {
+        return problem(HttpStatus.UNPROCESSABLE_CONTENT, "NO_ALERT_CHANNELS",
+                "Turn on email alerts or add a Discord webhook first, then send a test alert.");
+    }
+
+    @ExceptionHandler(TooManyTestNotificationsException.class)
+    ResponseEntity<ProblemDetail> tooManyTestNotifications(TooManyTestNotificationsException e) {
+        long seconds = Math.max(1, e.getRetryAfter().plusMillis(999).toSeconds());
+        ProblemDetail body = problem(HttpStatus.TOO_MANY_REQUESTS, "TOO_MANY_TEST_ALERTS",
+                "A test alert was just sent. Try again in " + seconds + " seconds.");
+        return ResponseEntity.status(HttpStatus.TOO_MANY_REQUESTS)
+                .header(HttpHeaders.RETRY_AFTER, Long.toString(seconds))
+                .body(body);
     }
 
     @ExceptionHandler(EmailAlreadyRegisteredException.class)
