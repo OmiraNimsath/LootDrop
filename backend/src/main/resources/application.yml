@@ -60,6 +60,11 @@ management:
       # Adds /actuator/health/liveness and /actuator/health/readiness for ECS and the ALB.
       probes:
         enabled: true
+  health:
+    mail:
+      # Spring would report the app DOWN whenever the mail server is unreachable, and ECS would
+      # then restart healthy tasks. Alert emails are retried instead, so mail isn't a health check.
+      enabled: false
   info:
     build:
       enabled: true
