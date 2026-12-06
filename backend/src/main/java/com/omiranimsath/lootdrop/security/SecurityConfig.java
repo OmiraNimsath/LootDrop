@@ -4,6 +4,7 @@ import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configurers.CsrfConfigurer;
@@ -39,6 +40,7 @@ public class SecurityConfig {
         SecurityProblemHandler problems = new SecurityProblemHandler(exceptionResolver);
         http
                 .authorizeHttpRequests(requests -> requests
+                        .requestMatchers(HttpMethod.POST, "/auth/register").permitAll()
                         // The signed-out landing page previews games.
                         .requestMatchers("/games/**").permitAll()
                         .requestMatchers("/actuator/health/**", "/actuator/info").permitAll()

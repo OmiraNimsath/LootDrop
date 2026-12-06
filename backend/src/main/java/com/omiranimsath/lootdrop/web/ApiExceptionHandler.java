@@ -1,5 +1,6 @@
 package com.omiranimsath.lootdrop.web;
 
+import com.omiranimsath.lootdrop.account.EmailAlreadyRegisteredException;
 import com.omiranimsath.lootdrop.game.GameNotFoundException;
 import com.omiranimsath.lootdrop.game.InvalidGameLinkException;
 import com.omiranimsath.lootdrop.store.GameStoreUnavailableException;
@@ -60,6 +61,11 @@ class ApiExceptionHandler extends ResponseEntityExceptionHandler {
         return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE)
                 .header(HttpHeaders.RETRY_AFTER, RETRY_AFTER_SECONDS)
                 .body(body);
+    }
+
+    @ExceptionHandler(EmailAlreadyRegisteredException.class)
+    ProblemDetail emailTaken(EmailAlreadyRegisteredException e) {
+        return problem(HttpStatus.CONFLICT, "EMAIL_TAKEN", "An account with this email already exists. Try signing in.");
     }
 
     @ExceptionHandler(BadCredentialsException.class)

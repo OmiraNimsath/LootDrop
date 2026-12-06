@@ -1,0 +1,137 @@
+package com.omiranimsath.lootdrop.account;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import com.omiranimsath.lootdrop.support.BrowserSession;
+import com.omiranimsath.lootdrop.support.PostgresTestConfiguration;
+import java.util.Map;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.resttestclient.autoconfigure.AutoConfigureRestTestClient;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.context.SpringBootTest.WebEnvironment;
+import org.springframework.context.annotation.Import;
+import org.springframework.http.MediaType;
+import org.springframework.test.web.servlet.client.RestTestClient;
+
+/**
+ * Registering, signing in and out over real HTTP with real cookies, against PostgreSQL. The
+ * database is shared by the tests in this class, so each test uses its own email address.
+ */
+@SpringBootTest(webEnvironment = WebEnvironment.RANDOM_PORT)
+@AutoConfigureRestTestClient
+@Import(PostgresTestConfiguration.class)
+class AuthFlowIntegrationTest {
+
+    private static final String PASSWORD = "correct horse battery";
+    private static final String SESSION_COOKIE = "JSESSIONID";
+
+    @Autowired
+    private RestTestClient client;
+
+    @Test
+    void theFirstResponseGivesTheBrowserACsrfTokenCookie() {
+        BrowserSession browser = new BrowserSession(client);
+
+        browser.get("/me")
+                .expectStatus().isUnauthorized()
+                .expectHeader().contentType(MediaType.APPLICATION_PROBLEM_JSON)
+                .expectBody().jsonPath("$.code").isEqualTo("UNAUTHENTICATED");
+
+        assertThat(browser.cookie(BrowserSession.CSRF_COOKIE)).isNotBlank();
+    }
+
+    @Test
+    void registerThenSignInThenSeeTheProfile() {
+        BrowserSession browser = BrowserSession.open(client);
+
+        browser.postJson("/auth/register",
+                        Map.of("email", "  Ana@Example.com ", "password", PASSWORD, "displayName", "Ana"))
+                .expectStatus().isCreated()
+                .expectBody()
+                .jsonPath("$.email").isEqualTo("ana@example.com")
+                .jsonPath("$.displayName").isEqualTo("Ana")
+                .jsonPath("$.countryCode").isEqualTo("LK")
+                .jsonPath("$.emailAlerts").isEqualTo(true)
+                .jsonPath("$.epicAlerts").isEqualTo(false)
+                .jsonPath("$.passwordHash").doesNotExist();
+
+        browser.signIn("ANA@example.com", PASSWORD)
+                .expectStatus().isNoContent()
+                .expectCookie().httpOnly(SESSION_COOKIE, true)
+                .expectCookie().sameSite(SESSION_COOKIE, "Lax");
+
+        browser.get("/me")
+                .expectStatus().isOk()
+                .expectBody().jsonPath("$.email").isEqualTo("ana@example.com");
+    }
+
+    @Test
+    void signingOutEndsTheSessionOnTheServer() {
+        BrowserSession browser = BrowserSession.signedIn(client, "ben@example.com", PASSWORD);
+        browser.get("/me").expectStatus().isOk();
+
+        browser.post("/auth/logout").expectStatus().isNoContent();
+
+        // The browser still sends its old session cookie, but the server no longer accepts it.
+        assertThat(browser.cookie(SESSION_COOKIE)).isNotNull();
+        browser.get("/me").expectStatus().isUnauthorized();
+    }
+
+    @Test
+    void aWrongPasswordAndAnUnknownEmailGetTheSameAnswer() {
+        BrowserSession browser = BrowserSession.open(client);
+        browser.postJson("/auth/register", Map.of("email", "cara@example.com", "password", PASSWORD, "displayName", "Cara"))
+                .expectStatus().isCreated();
+
+        browser.signIn("cara@example.com", "not the password")
+                .expectStatus().isUnauthorized()
+                .expectBody().jsonPath("$.code").isEqualTo("BAD_CREDENTIALS");
+        browser.signIn("nobody@example.com", PASSWORD)
+                .expectStatus().isUnauthorized()
+                .expectBody().jsonPath("$.code").isEqualTo("BAD_CREDENTIALS");
+    }
+
+    @Test
+    void anEmailCanOnlyBeRegisteredOnceInAnyLetterCase() {
+        BrowserSession browser = BrowserSession.open(client);
+        Map<String, String> first = Map.of("email", "dev@example.com", "password", PASSWORD, "displayName", "Dev");
+        Map<String, String> again = Map.of("email", "DEV@example.com", "password", PASSWORD, "displayName", "Dev");
+
+        browser.postJson("/auth/register", first).expectStatus().isCreated();
+
+        browser.postJson("/auth/register", again)
+                .expectStatus().isEqualTo(409)
+                .expectBody().jsonPath("$.code").isEqualTo("EMAIL_TAKEN");
+    }
+
+    @Test
+    void aPostWithTheCsrfCookieButWithoutTheHeaderIsRejected() {
+        // A forged request from another site carries the browser's cookies, but that site can't
+        // read the token, so it can't put it in the header.
+        String token = BrowserSession.open(client).cookie(BrowserSession.CSRF_COOKIE);
+
+        client.post().uri("/auth/register")
+                .cookie(BrowserSession.CSRF_COOKIE, token)
+                .contentType(MediaType.APPLICATION_JSON)
+                .body(Map.of("email", "eve@example.com", "password", PASSWORD, "displayName", "Eve"))
+                .exchange()
+                .expectStatus().isForbidden()
+                .expectBody().jsonPath("$.code").isEqualTo("CSRF_TOKEN_INVALID");
+    }
+
+    @Test
+    void signingInReplacesTheCsrfToken() {
+        BrowserSession browser = BrowserSession.open(client);
+        browser.postJson("/auth/register", Map.of("email", "fay@example.com", "password", PASSWORD, "displayName", "Fay"))
+                .expectStatus().isCreated();
+        String before = browser.cookie(BrowserSession.CSRF_COOKIE);
+
+        browser.signIn("fay@example.com", PASSWORD).expectStatus().isNoContent();
+        browser.get("/me").expectStatus().isOk();
+
+        assertThat(browser.cookie(BrowserSession.CSRF_COOKIE)).isNotBlank().isNotEqualTo(before);
+        // And the new token works.
+        browser.post("/auth/logout").expectStatus().isNoContent();
+    }
+}
