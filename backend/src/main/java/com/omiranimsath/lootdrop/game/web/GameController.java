@@ -25,7 +25,7 @@ class GameController {
 
     GameController(GameLookupService lookup, GameProperties properties) {
         this.lookup = lookup;
-        // Until accounts exist (later in M1), every price is for the default region.
+        // Until users can choose their region in settings, every price is for the default region.
         this.country = properties.defaultCountry();
     }
 

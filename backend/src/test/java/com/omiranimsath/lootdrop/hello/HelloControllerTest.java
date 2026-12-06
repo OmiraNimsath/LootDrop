@@ -4,7 +4,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import com.omiranimsath.lootdrop.security.SecurityConfig;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
+import org.springframework.context.annotation.Import;
 import org.springframework.test.web.servlet.assertj.MockMvcTester;
 
 /**
@@ -12,6 +14,7 @@ import org.springframework.test.web.servlet.assertj.MockMvcTester;
  * so it runs fast and needs no server port.
  */
 @WebMvcTest(HelloController.class)
+@Import(SecurityConfig.class)
 class HelloControllerTest {
 
     @Autowired

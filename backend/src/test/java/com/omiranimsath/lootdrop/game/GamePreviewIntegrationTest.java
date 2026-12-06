@@ -9,6 +9,7 @@ import static com.github.tomakehurst.wiremock.client.WireMock.urlPathEqualTo;
 import static com.github.tomakehurst.wiremock.core.WireMockConfiguration.wireMockConfig;
 
 import com.github.tomakehurst.wiremock.junit5.WireMockExtension;
+import com.omiranimsath.lootdrop.support.BrowserSession;
 import com.omiranimsath.lootdrop.support.Fixtures;
 import com.omiranimsath.lootdrop.support.PostgresTestConfiguration;
 import java.util.Map;
@@ -55,10 +56,9 @@ class GamePreviewIntegrationTest {
                 .withQueryParam("cc", equalTo("lk"))
                 .willReturn(okJson(Fixtures.read("steam/appdetails-1174180-discounted.json"))));
 
-        client.post().uri("/games/resolve")
-                .contentType(MediaType.APPLICATION_JSON)
-                .body(Map.of("url", "https://store.steampowered.com/app/1174180/Red_Dead_Redemption_2/"))
-                .exchange()
+        // Signed out, like a visitor on the landing page. The browser still needs its CSRF token for a POST.
+        BrowserSession.open(client)
+                .postJson("/games/resolve", Map.of("url", "https://store.steampowered.com/app/1174180/Red_Dead_Redemption_2/"))
                 .expectStatus().isOk()
                 .expectBody()
                 .jsonPath("$.name").isEqualTo("Red Dead Redemption 2")
@@ -86,10 +86,8 @@ class GamePreviewIntegrationTest {
     void steamOutageBecomes503ProblemDetails() {
         steam.stubFor(get(anyUrl()).willReturn(serviceUnavailable()));
 
-        client.post().uri("/games/resolve")
-                .contentType(MediaType.APPLICATION_JSON)
-                .body(Map.of("appId", 4242))
-                .exchange()
+        BrowserSession.open(client)
+                .postJson("/games/resolve", Map.of("appId", 4242))
                 .expectStatus().isEqualTo(503)
                 .expectHeader().contentType(MediaType.APPLICATION_PROBLEM_JSON)
                 .expectHeader().valueEquals("Retry-After", "30")

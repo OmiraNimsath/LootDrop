@@ -5,11 +5,13 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 
 import com.omiranimsath.lootdrop.game.GameLookupService;
 import com.omiranimsath.lootdrop.game.GameNotFoundException;
 import com.omiranimsath.lootdrop.game.GameProperties;
 import com.omiranimsath.lootdrop.game.InvalidGameLinkException;
+import com.omiranimsath.lootdrop.security.SecurityConfig;
 import com.omiranimsath.lootdrop.store.GameDetails;
 import com.omiranimsath.lootdrop.store.GameStoreUnavailableException;
 import com.omiranimsath.lootdrop.store.Price;
@@ -28,9 +30,12 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.assertj.MockMvcTester;
 import org.springframework.test.web.servlet.assertj.MvcTestResult;
 
-/** Web layer only: JSON in and out, validation and error responses. The service is a mock. */
+/**
+ * Web layer only: JSON in and out, validation and error responses. The service is a mock.
+ * The real security rules apply: these endpoints are public, but a POST still needs a CSRF token.
+ */
 @WebMvcTest(GameController.class)
-@Import(GameControllerTest.Config.class)
+@Import({GameControllerTest.Config.class, SecurityConfig.class})
 class GameControllerTest {
 
     /** A @WebMvcTest slice skips @ConfigurationProperties records, so register the one the controller needs. */
@@ -51,7 +56,7 @@ class GameControllerTest {
     private GameLookupService lookup;
 
     private MvcTestResult postResolve(String json) {
-        return mvc.post().uri("/games/resolve").contentType(MediaType.APPLICATION_JSON).content(json).exchange();
+        return mvc.post().uri("/games/resolve").with(csrf()).contentType(MediaType.APPLICATION_JSON).content(json).exchange();
     }
 
     @Nested
@@ -113,6 +118,17 @@ class GameControllerTest {
             assertThat(postResolve("{}")).hasStatus(400).hasContentType(MediaType.APPLICATION_PROBLEM_JSON);
             assertThat(postResolve("""
                     { "url": "   " }""")).hasStatus(400);
+            verifyNoInteractions(lookup);
+        }
+
+        @Test
+        void worksWithoutSigningInButNeedsACsrfToken() {
+            when(lookup.preview("1174180", "LK")).thenReturn(RDR2);
+
+            assertThat(mvc.post().uri("/games/resolve").contentType(MediaType.APPLICATION_JSON).content("""
+                    { "appId": 1174180 }"""))
+                    .hasStatus(403)
+                    .bodyJson().extractingPath("$.code").isEqualTo("CSRF_TOKEN_INVALID");
             verifyNoInteractions(lookup);
         }
 
