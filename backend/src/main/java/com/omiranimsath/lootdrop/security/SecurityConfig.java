@@ -54,6 +54,8 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.POST, "/auth/register").permitAll()
                         // The signed-out landing page previews games.
                         .requestMatchers("/games/**").permitAll()
+                        // ...and this week's Epic free games.
+                        .requestMatchers(HttpMethod.GET, "/epic/free-games").permitAll()
                         .requestMatchers("/actuator/health/**", "/actuator/info").permitAll()
                         // M0 smoke-test endpoint; removed when the frontend stops using it.
                         .requestMatchers("/hello").permitAll()

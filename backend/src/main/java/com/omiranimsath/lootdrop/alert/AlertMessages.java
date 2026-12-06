@@ -2,12 +2,19 @@ package com.omiranimsath.lootdrop.alert;
 
 import com.omiranimsath.lootdrop.store.Price;
 import java.math.BigDecimal;
+import java.time.ZoneOffset;
+import java.time.format.DateTimeFormatter;
 import java.util.Currency;
+import java.util.Locale;
 import org.springframework.stereotype.Component;
 
 /** Writes the words of each kind of alert. */
 @Component
 public class AlertMessages {
+
+    /** In UTC, said so: one email goes to users in many time zones. */
+    private static final DateTimeFormatter END_TIME =
+            DateTimeFormatter.ofPattern("d MMM yyyy, HH:mm 'UTC'", Locale.ENGLISH).withZone(ZoneOffset.UTC);
 
     private final NotificationProperties properties;
 
@@ -40,7 +47,9 @@ public class AlertMessages {
             text.append(" Your target was ").append(money(payload.targetCurrency(), payload.targetPriceMinor())).append('.');
         }
         if (type == NotificationType.FREE_TO_KEEP || type == NotificationType.EPIC_FREE_GAME) {
-            text.append(text.isEmpty() ? "" : " ").append("Claim it before the offer ends; it is yours to keep.");
+            text.append(text.isEmpty() ? "" : " ").append(payload.endsAt() == null
+                    ? "Claim it before the offer ends; it is yours to keep."
+                    : "Free until " + END_TIME.format(payload.endsAt()) + "; claim it before then and it is yours to keep.");
         }
         String link = payload.gameId() == null ? payload.storeUrl()
                 : properties.webBaseUrl().resolve("/games/" + payload.gameId()).toString();

@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import com.omiranimsath.lootdrop.store.Price;
 import java.net.URI;
 import java.time.Duration;
+import java.time.Instant;
 import org.junit.jupiter.api.Test;
 
 class AlertMessagesTest {
@@ -51,6 +52,19 @@ class AlertMessagesTest {
 
         assertThat(message.title()).isEqualTo("Hades II is out now");
         assertThat(message.text()).isEmpty();
+    }
+
+    @Test
+    void anEpicAlertSaysWhenTheOfferEndsInUtc() {
+        AlertMessage message = messages.write(NotificationType.EPIC_FREE_GAME, new AlertPayload(null,
+                "Strange Antiquities", "https://store.epicgames.com/en-US/p/strange-antiquities-e37660", null, "LK",
+                new Price("USD", 839, 0, 100), null, null, Instant.parse("2026-12-10T16:00:00Z")));
+
+        assertThat(message.title()).isEqualTo("Strange Antiquities is free on Epic Games");
+        assertThat(message.text()).isEqualTo("Now USD 0.00 (was USD 8.39) in the LK store. "
+                + "Free until 10 Dec 2026, 16:00 UTC; claim it before then and it is yours to keep.");
+        // No LootDrop game page for Epic games: the link goes to the store.
+        assertThat(message.link()).isEqualTo("https://store.epicgames.com/en-US/p/strange-antiquities-e37660");
     }
 
     @Test

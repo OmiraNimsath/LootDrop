@@ -48,4 +48,25 @@ public interface NotificationRepository extends JpaRepository<Notification, Long
     Page<String> findEventKeys(long userId, Pageable page);
 
     List<Notification> findByUserIdAndEventKeyIn(long userId, Collection<String> eventKeys);
+
+    /**
+     * Adds an Epic free-game alert for every user who turned Epic alerts on, in one statement:
+     * one row per channel each of them uses, by the same rule as {@code AlertService.channels}
+     * (email if email alerts are on, Discord if a webhook is saved). The event key is
+     * {@code eventKeyPrefix} plus the user ID, so a second run for the same game adds nothing.
+     *
+     * @return the number of notifications added
+     */
+    @Modifying
+    @Query(value = """
+            INSERT INTO notification (user_id, watch_id, type, channel, payload, status, event_key, created_at)
+            SELECT u.id, NULL, 'EPIC_FREE_GAME', c.channel, CAST(:payload AS jsonb), 'PENDING',
+                   :eventKeyPrefix || u.id, :createdAt
+            FROM app_user u
+            CROSS JOIN (VALUES ('EMAIL'), ('DISCORD')) AS c (channel)
+            WHERE u.epic_alerts
+              AND ((c.channel = 'EMAIL' AND u.email_alerts)
+                OR (c.channel = 'DISCORD' AND u.discord_webhook_enc IS NOT NULL))
+            ON CONFLICT (event_key, channel) DO NOTHING""", nativeQuery = true)
+    int insertEpicFreeGameAlerts(String payload, String eventKeyPrefix, Instant createdAt);
 }

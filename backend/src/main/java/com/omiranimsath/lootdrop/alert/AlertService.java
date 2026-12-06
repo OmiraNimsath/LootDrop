@@ -90,6 +90,17 @@ public class AlertService {
         return added;
     }
 
+    /**
+     * Adds an alert for a game Epic is giving away, for every user with Epic alerts on.
+     *
+     * @param eventKey identifies the promotion, for example "epic:7"; each user's alert extends it
+     * @return the number of notifications added
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public int enqueueEpicFreeGame(AlertPayload payload, String eventKey, Instant now) {
+        return notifications.insertEpicFreeGameAlerts(json.writeValueAsString(payload), eventKey + ":user:", now);
+    }
+
     static List<NotificationChannel> channels(AppUser user) {
         List<NotificationChannel> channels = new ArrayList<>(2);
         if (user.isEmailAlerts()) {
