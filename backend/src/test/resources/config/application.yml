@@ -1,0 +1,6 @@
+# Settings for tests only. Spring Boot reads config/application.yml on top of application.yml,
+# so these values win, and nothing from a developer's own .env leaks into tests.
+lootdrop:
+  encryption:
+    # A throwaway key used only by tests.
+    key: ufpnfHrIwMYdtKENsgm+TiYqAVjxqGB+ZGK+87xt5no=

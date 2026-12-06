@@ -15,6 +15,7 @@ services:
       SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/lootdrop
       SPRING_DATASOURCE_USERNAME: lootdrop
       SPRING_DATASOURCE_PASSWORD: ${POSTGRES_PASSWORD:-lootdrop}
+      LOOTDROP_ENCRYPTION_KEY: ${LOOTDROP_ENCRYPTION_KEY:?Set LOOTDROP_ENCRYPTION_KEY in .env; copy it from .env.example}
     depends_on:
       postgres:
         # Wait until pg_isready succeeds, not just until the container starts,

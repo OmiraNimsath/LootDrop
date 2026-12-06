@@ -53,10 +53,11 @@ With **JDK 25+** installed you can run the API directly. Maven comes with the pr
 ```bash
 docker compose up -d postgres
 cd backend
+export LOOTDROP_ENCRYPTION_KEY=<the value from .env>
 ./mvnw spring-boot:run
 ```
 
-The API connects to `localhost:5432` by default. If you changed `POSTGRES_PORT` in `.env`, export it in your shell too.
+The API won't start without `LOOTDROP_ENCRYPTION_KEY`, the key it uses to encrypt Discord webhook URLs before storing them. The value in `.env.example` is for local development only. It connects to `localhost:5432` by default. If you changed `POSTGRES_PORT` in `.env`, export it in your shell too.
 
 ### Database changes
 
