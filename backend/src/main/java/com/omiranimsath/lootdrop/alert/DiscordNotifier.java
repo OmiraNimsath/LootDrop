@@ -28,7 +28,13 @@ public class DiscordNotifier {
     /** The only accepted form, the same as settings accept: /api/webhooks/{id}/{token}. */
     private static final Pattern WEBHOOK = Pattern.compile(
             "^https://discord\\.com(/api/webhooks/\\d{1,20}/[A-Za-z0-9_-]{1,100})$");
-    private static final int GREEN = 0x22C55E;
+    /** LootDrop's violet accent from the dark theme: most people use Discord in dark mode. */
+    private static final int VIOLET = 0xA78BFA;
+    // Discord refuses a whole post (400) if an embed goes over its limits.
+    private static final int MAX_TITLE = 256;
+    private static final int MAX_FIELD_NAME = 256;
+    private static final int MAX_FIELD_VALUE = 1024;
+    private static final int MAX_FIELDS = 25;
 
     private final RestClient http;
     private final URI discordBaseUrl;
@@ -96,25 +102,63 @@ public class DiscordNotifier {
         return cause;
     }
 
-    private static Map<String, Object> body(AlertMessage message) {
+    /**
+     * One embed, as the brief designs it: the title linking to the game page, the cover as
+     * thumbnail, Was, Now, Discount and Lowest tracked as fields, the store link, the violet
+     * accent and a "LootDrop" footer.
+     */
+    static Map<String, Object> body(AlertMessage message) {
         Map<String, Object> embed = new LinkedHashMap<>();
-        embed.put("title", message.title());
+        embed.put("title", limit(message.title(), MAX_TITLE));
         if (message.link() != null) {
             embed.put("url", message.link());
         }
-        embed.put("description", message.text());
-        embed.put("color", GREEN);
+        String description = description(message);
+        if (!description.isEmpty()) {
+            embed.put("description", description);
+        }
+        embed.put("color", VIOLET);
         if (message.imageUrl() != null) {
             embed.put("thumbnail", Map.of("url", message.imageUrl()));
         }
-        List<Map<String, Object>> fields = new ArrayList<>();
-        if (message.storeUrl() != null) {
-            fields.add(Map.of("name", "Store", "value", message.storeUrl()));
-        }
+        List<Map<String, Object>> fields = message.details().stream()
+                .limit(MAX_FIELDS)
+                .map(detail -> Map.<String, Object>of(
+                        "name", limit(detail.label(), MAX_FIELD_NAME),
+                        "value", limit(detail.value(), MAX_FIELD_VALUE),
+                        "inline", true))
+                .toList();
         if (!fields.isEmpty()) {
             embed.put("fields", fields);
         }
+        embed.put("footer", Map.of("text", "LootDrop"));
         // allowed_mentions: none, so a game name can never ping @everyone.
         return Map.of("username", "LootDrop", "embeds", List.of(embed), "allowed_mentions", Map.of("parse", List.of()));
+    }
+
+    /**
+     * The links, as Discord markdown. The fields carry the prices, so only an alert without any
+     * (a test alert) needs its sentence here too.
+     */
+    private static String description(AlertMessage message) {
+        List<String> parts = new ArrayList<>();
+        if (message.details().isEmpty() && !message.text().isEmpty()) {
+            parts.add(message.text());
+        }
+        List<String> links = new ArrayList<>();
+        if (message.link() != null && !message.link().equals(message.storeUrl())) {
+            links.add("[View in LootDrop](" + message.link() + ")");
+        }
+        if (message.storeUrl() != null) {
+            links.add("[Open the store page](" + message.storeUrl() + ")");
+        }
+        if (!links.isEmpty()) {
+            parts.add(String.join(" · ", links));
+        }
+        return String.join("\n\n", parts);
+    }
+
+    private static String limit(String value, int max) {
+        return value.length() <= max ? value : value.substring(0, max - 1) + "…";
     }
 }

@@ -3,7 +3,10 @@ package com.omiranimsath.lootdrop.alert;
 import com.omiranimsath.lootdrop.account.AppUser;
 import com.omiranimsath.lootdrop.account.AppUserRepository;
 import com.omiranimsath.lootdrop.game.Game;
+import com.omiranimsath.lootdrop.price.PriceSnapshot;
+import com.omiranimsath.lootdrop.price.PriceSnapshotRepository;
 import com.omiranimsath.lootdrop.price.PriceTracker;
+import com.omiranimsath.lootdrop.store.Price;
 import com.omiranimsath.lootdrop.watch.MarketState;
 import com.omiranimsath.lootdrop.watch.Watch;
 import com.omiranimsath.lootdrop.watch.WatchAlert;
@@ -30,13 +33,15 @@ public class AlertService {
     private final WatchRepository watches;
     private final AppUserRepository users;
     private final NotificationRepository notifications;
+    private final PriceSnapshotRepository snapshots;
     private final JsonMapper json;
 
     public AlertService(WatchRepository watches, AppUserRepository users, NotificationRepository notifications,
-            JsonMapper json) {
+            PriceSnapshotRepository snapshots, JsonMapper json) {
         this.watches = watches;
         this.users = users;
         this.notifications = notifications;
+        this.snapshots = snapshots;
         this.json = json;
     }
 
@@ -52,6 +57,8 @@ public class AlertService {
     public int evaluateWatches(PriceTracker tracker, String event, Instant now) {
         MarketState state = MarketState.of(tracker);
         int added = 0;
+        @Nullable Price lowest = null;
+        boolean lowestLoaded = false;
         for (Watch watch : watches.findByTracker(tracker)) {
             Optional<WatchAlert> alert = watch.evaluate(state);
             if (alert.isEmpty()) {
@@ -62,9 +69,13 @@ public class AlertService {
                 continue; // the account is being deleted right now
             }
             NotificationType type = type(alert.get());
+            if (!lowestLoaded) {
+                lowest = lowestPrice(tracker, state.price());
+                lowestLoaded = true;
+            }
             Game game = tracker.getGame();
             AlertPayload payload = new AlertPayload(game.getId(), game.getName(), game.getStoreUrl(),
-                    game.getHeaderImageUrl(), tracker.getCountryCode(), state.price(),
+                    game.getHeaderImageUrl(), tracker.getCountryCode(), state.price(), lowest,
                     watch.getRules().targetPriceMinor(), watch.getTargetCurrency(), null);
             added += enqueue(user, watch.getId(), type, payload, "watch:" + watch.getId() + ":" + type + ":" + event, now);
         }
@@ -99,6 +110,20 @@ public class AlertService {
     @Transactional(propagation = Propagation.MANDATORY)
     public int enqueueEpicFreeGame(AlertPayload payload, String eventKey, Instant now) {
         return notifications.insertEpicFreeGameAlerts(json.writeValueAsString(payload), eventKey + ":user:", now);
+    }
+
+    /**
+     * The lowest price recorded for this game in this region, in the currency of the current
+     * price (prices in another currency can't be compared). Includes the price just recorded.
+     */
+    private @Nullable Price lowestPrice(PriceTracker tracker, @Nullable Price current) {
+        if (current == null) {
+            return null;
+        }
+        return snapshots.findFirstByGameAndCountryCodeAndPriceCurrencyOrderByPriceFinalMinorAscRecordedAtAsc(
+                        tracker.getGame(), tracker.getCountryCode(), current.currency())
+                .map(PriceSnapshot::getPrice)
+                .orElse(null);
     }
 
     static List<NotificationChannel> channels(AppUser user) {

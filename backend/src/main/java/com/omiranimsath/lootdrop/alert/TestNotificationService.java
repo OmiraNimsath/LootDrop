@@ -82,7 +82,7 @@ public class TestNotificationService {
 
         AlertMessage message = new AlertMessage("Test alert from LootDrop",
                 "Your alerts work. When a game on your watchlist matches one of your rules, the alert arrives here.",
-                properties.webBaseUrl().resolve("/watchlist").toString(), null, null);
+                List.of(), properties.webBaseUrl().resolve("/watchlist").toString(), null, null);
         List<ChannelResult> results = new ArrayList<>(channels.size());
         for (NotificationChannel channel : channels) {
             results.add(sendOne(user, channel, message));

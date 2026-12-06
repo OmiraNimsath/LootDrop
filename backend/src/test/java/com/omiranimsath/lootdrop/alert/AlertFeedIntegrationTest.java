@@ -124,6 +124,11 @@ class AlertFeedIntegrationTest {
                 .jsonPath("$.items[0].type").isEqualTo("DISCOUNT_STARTED")
                 .jsonPath("$.items[0].title").isEqualTo("Hades is 50% off")
                 .jsonPath("$.items[0].text").isEqualTo("Now USD 12.49 (was USD 24.99) in the LK store.")
+                // Saved before alerts had a lowest price: still shown, without it.
+                .jsonPath("$.items[0].details.length()").isEqualTo(3)
+                .jsonPath("$.items[0].details[0].label").isEqualTo("Was")
+                .jsonPath("$.items[0].details[0].value").isEqualTo("USD 24.99")
+                .jsonPath("$.items[0].details[2].value").isEqualTo("50% off")
                 .jsonPath("$.items[0].storeUrl").isEqualTo("https://store.steampowered.com/app/1145360/")
                 .jsonPath("$.items[0].deliveries.length()").isEqualTo(2)
                 .jsonPath("$.items[0].deliveries[0].channel").isEqualTo("EMAIL")
