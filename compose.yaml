@@ -10,6 +10,16 @@ name: lootdrop
 services:
   api:
     build: ./backend
+    environment:
+      # Inside the compose network the database's host name is its service name, "postgres".
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/lootdrop
+      SPRING_DATASOURCE_USERNAME: lootdrop
+      SPRING_DATASOURCE_PASSWORD: ${POSTGRES_PASSWORD:-lootdrop}
+    depends_on:
+      postgres:
+        # Wait until pg_isready succeeds, not just until the container starts,
+        # so Flyway doesn't run before PostgreSQL accepts connections.
+        condition: service_healthy
     ports:
       # Bound to 127.0.0.1 so only this computer can reach it, not the whole network.
       - "127.0.0.1:${API_PORT:-8080}:8080"
