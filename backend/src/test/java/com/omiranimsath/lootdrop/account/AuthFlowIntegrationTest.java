@@ -12,6 +12,9 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.SpringBootTest.WebEnvironment;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.config.annotation.authentication.configuration.AuthenticationConfiguration;
+import org.springframework.security.core.Authentication;
 import org.springframework.test.web.servlet.client.RestTestClient;
 
 /**
@@ -28,6 +31,12 @@ class AuthFlowIntegrationTest {
 
     @Autowired
     private RestTestClient client;
+
+    @Autowired
+    private AccountService accounts;
+
+    @Autowired
+    private AuthenticationConfiguration authentication;
 
     @Test
     void theFirstResponseGivesTheBrowserACsrfTokenCookie() {
@@ -133,5 +142,20 @@ class AuthFlowIntegrationTest {
         assertThat(browser.cookie(BrowserSession.CSRF_COOKIE)).isNotBlank().isNotEqualTo(before);
         // And the new token works.
         browser.post("/auth/logout").expectStatus().isNoContent();
+    }
+
+    @Test
+    void whatTheSessionKeepsHasTheAccountIdButNotThePasswordHash() throws Exception {
+        accounts.register("gus@example.com", PASSWORD, "Gus");
+
+        Authentication signedIn = authentication.getAuthenticationManager()
+                .authenticate(UsernamePasswordAuthenticationToken.unauthenticated("GUS@example.com", PASSWORD));
+
+        assertThat(signedIn.getCredentials()).isNull();
+        assertThat(signedIn.getPrincipal()).isInstanceOfSatisfying(SignedInUser.class, user -> {
+            assertThat(user.getUserId()).isPositive();
+            assertThat(user.getUsername()).isEqualTo("gus@example.com");
+            assertThat(user.getPassword()).isNull();
+        });
     }
 }
