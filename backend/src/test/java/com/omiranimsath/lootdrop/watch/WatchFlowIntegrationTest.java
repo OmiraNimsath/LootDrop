@@ -95,6 +95,14 @@ class WatchFlowIntegrationTest {
         long id = ((Number) created.getResponseBody().get("id")).longValue();
         assertThat(created.getResponseHeaders().getLocation()).hasPath("/api/watches/" + id);
 
+        long gameId = ((Number) ((Map<?, ?>) created.getResponseBody().get("game")).get("id")).longValue();
+        // Adding the watch recorded the first point of the game's price history.
+        wes.get("/games/" + gameId + "/prices").expectStatus().isOk().expectBody()
+                .jsonPath("$.points.length()").isEqualTo(1)
+                .jsonPath("$.points[0].price.finalMinor").isEqualTo(5999)
+                .jsonPath("$.lowest.price.finalMinor").isEqualTo(5999)
+                .jsonPath("$.lastCheckedAt").isNotEmpty();
+
         wes.get("/watches").expectStatus().isOk().expectBody()
                 .jsonPath("$.totalItems").isEqualTo(1)
                 .jsonPath("$.items[0].id").isEqualTo(id)

@@ -11,10 +11,16 @@ import static org.springframework.security.test.web.servlet.request.SecurityMock
 import com.omiranimsath.lootdrop.account.AppUser;
 import com.omiranimsath.lootdrop.account.RegionResolver;
 import com.omiranimsath.lootdrop.account.SignedInUser;
+import com.omiranimsath.lootdrop.game.Game;
 import com.omiranimsath.lootdrop.game.GameLookupService;
 import com.omiranimsath.lootdrop.game.GameNotFoundException;
 import com.omiranimsath.lootdrop.game.GameProperties;
 import com.omiranimsath.lootdrop.game.InvalidGameLinkException;
+import com.omiranimsath.lootdrop.game.UnknownGameException;
+import com.omiranimsath.lootdrop.price.PriceHistory;
+import com.omiranimsath.lootdrop.price.PriceHistoryService;
+import com.omiranimsath.lootdrop.price.PriceRange;
+import com.omiranimsath.lootdrop.price.PriceSnapshot;
 import com.omiranimsath.lootdrop.security.SecurityConfig;
 import com.omiranimsath.lootdrop.store.GameDetails;
 import com.omiranimsath.lootdrop.store.GameStoreUnavailableException;
@@ -26,6 +32,8 @@ import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.boot.test.context.TestConfiguration;
@@ -64,6 +72,9 @@ class GameControllerTest {
 
     @MockitoBean
     private RegionResolver regions;
+
+    @MockitoBean
+    private PriceHistoryService history;
 
     @BeforeEach
     void visitorsSeeTheDefaultRegion() {
@@ -223,6 +234,65 @@ class GameControllerTest {
             assertThat(mvc.get().uri("/games/search?q=h")).hasStatus(400).hasContentType(MediaType.APPLICATION_PROBLEM_JSON);
             assertThat(mvc.get().uri("/games/search")).hasStatus(400).hasContentType(MediaType.APPLICATION_PROBLEM_JSON);
             verifyNoInteractions(lookup);
+        }
+    }
+
+    @Nested
+    class Prices {
+
+        private static final Instant T0 = Instant.parse("2026-11-01T00:00:00Z");
+
+        private PriceHistory historyOf(String country) {
+            Game game = new Game(RDR2, T0);
+            ReflectionTestUtils.setField(game, "id", 3L);
+            PriceSnapshot onSale = new PriceSnapshot(game, country, new Price("USD", 5999, 1499, 75), T0);
+            PriceSnapshot offSale = new PriceSnapshot(game, country, null, T0.plusSeconds(86_400));
+            return new PriceHistory(game, country, List.of(onSale, offSale), onSale, T0.plusSeconds(90_000));
+        }
+
+        @Test
+        void isPublicAndDefaultsTo90DaysInTheVisitorsRegion() {
+            when(history.history(3, "LK", PriceRange.DAYS_90)).thenReturn(historyOf("LK"));
+
+            assertThat(mvc.get().uri("/games/3/prices"))
+                    .hasStatusOk()
+                    .bodyJson().isLenientlyEqualTo("""
+                            {
+                              "gameId": 3, "countryCode": "LK", "range": "90d",
+                              "points": [
+                                { "recordedAt": "2026-11-01T00:00:00Z",
+                                  "price": { "currency": "USD", "initialMinor": 5999, "finalMinor": 1499, "discountPercent": 75 } },
+                                { "recordedAt": "2026-11-02T00:00:00Z", "price": null }
+                              ],
+                              "lowest": { "recordedAt": "2026-11-01T00:00:00Z", "price": { "finalMinor": 1499 } },
+                              "lastCheckedAt": "2026-11-02T01:00:00Z"
+                            }""");
+        }
+
+        @Test
+        void acceptsACountryInAnyCaseAndARange() {
+            when(history.history(3, "US", PriceRange.YEAR_1)).thenReturn(historyOf("US"));
+
+            assertThat(mvc.get().uri("/games/3/prices?country=us&range=1y")).hasStatusOk()
+                    .bodyJson().extractingPath("$.range").isEqualTo("1y");
+            verify(history).history(3, "US", PriceRange.YEAR_1);
+        }
+
+        @ParameterizedTest
+        // An empty "range=" is not here: Spring treats it as missing and uses the default.
+        @ValueSource(strings = {"range=7d", "range=ALL", "country=USA", "country=1"})
+        void rejectsBadParameters(String query) {
+            assertThat(mvc.get().uri("/games/3/prices?" + query)).hasStatus(400);
+            verifyNoInteractions(history);
+        }
+
+        @Test
+        void anUnknownGameIs404() {
+            when(history.history(99, "LK", PriceRange.DAYS_90)).thenThrow(new UnknownGameException(99));
+
+            assertThat(mvc.get().uri("/games/99/prices"))
+                    .hasStatus(404)
+                    .bodyJson().extractingPath("$.code").isEqualTo("GAME_NOT_FOUND");
         }
     }
 }
