@@ -6,7 +6,8 @@
 # Then start the frontend with `npm run dev` in frontend/. See README "Run locally".
 #
 # Services: api (the REST API), worker (scheduled price checks and queue consumers, the same
-# image with the "worker" profile), postgres, and elasticmq (an open-source SQS emulator).
+# image with the "worker" profile), postgres, elasticmq (an open-source SQS emulator) and
+# mailpit (catches alert emails and shows them on a web page).
 name: lootdrop
 
 services:
@@ -19,6 +20,9 @@ services:
       SPRING_DATASOURCE_USERNAME: lootdrop
       SPRING_DATASOURCE_PASSWORD: ${POSTGRES_PASSWORD:-lootdrop}
       LOOTDROP_ENCRYPTION_KEY: ${LOOTDROP_ENCRYPTION_KEY:?Set LOOTDROP_ENCRYPTION_KEY in .env; copy it from .env.example}
+      # Alert emails go to Mailpit, the local stand-in for SES.
+      SPRING_MAIL_HOST: mailpit
+      SPRING_MAIL_PORT: 1025
     depends_on:
       postgres:
         # Wait until pg_isready succeeds, not just until the container starts,
@@ -39,10 +43,14 @@ services:
       SPRING_DATASOURCE_PASSWORD: ${POSTGRES_PASSWORD:-lootdrop}
       LOOTDROP_ENCRYPTION_KEY: ${LOOTDROP_ENCRYPTION_KEY:?Set LOOTDROP_ENCRYPTION_KEY in .env; copy it from .env.example}
       LOOTDROP_AWS_ENDPOINT: http://elasticmq:9324
+      SPRING_MAIL_HOST: mailpit
+      SPRING_MAIL_PORT: 1025
     depends_on:
       postgres:
         condition: service_healthy
       elasticmq:
+        condition: service_started
+      mailpit:
         condition: service_started
       # The API runs the Flyway migrations first; starting after it avoids two migrations at once.
       api:
@@ -58,6 +66,14 @@ services:
       - "127.0.0.1:${ELASTICMQ_PORT:-19324}:9324"
       # A small web page listing the queues and their message counts.
       - "127.0.0.1:${ELASTICMQ_UI_PORT:-19325}:9325"
+
+  mailpit:
+    # Stands in for Amazon SES locally: an SMTP server that keeps every email it receives and
+    # sends none on. Open http://localhost:18025 to read them.
+    image: axllent/mailpit:v1.34.1
+    ports:
+      - "127.0.0.1:${MAILPIT_SMTP_PORT:-11025}:1025"
+      - "127.0.0.1:${MAILPIT_UI_PORT:-18025}:8025"
 
   postgres:
     image: postgres:18-alpine

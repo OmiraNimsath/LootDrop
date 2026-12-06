@@ -1,10 +1,12 @@
 package com.omiranimsath.lootdrop.game;
 
 import com.omiranimsath.lootdrop.store.Store;
+import jakarta.persistence.LockModeType;
 import java.time.Instant;
 import java.util.Optional;
 import org.jspecify.annotations.Nullable;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 
@@ -12,6 +14,10 @@ import org.springframework.data.jpa.repository.Query;
 public interface GameRepository extends JpaRepository<Game, Long> {
 
     Optional<Game> findByStoreAndStoreGameId(Store store, String storeGameId);
+
+    /** The game, with its row locked until the transaction ends. Lock a game before its trackers. */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    Optional<Game> findWithLockById(long id);
 
     /**
      * Saves a game unless it is already saved. If another transaction is saving the same game,

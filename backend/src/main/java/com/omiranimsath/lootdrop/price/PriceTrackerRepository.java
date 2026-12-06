@@ -31,6 +31,13 @@ public interface PriceTrackerRepository extends JpaRepository<PriceTracker, Long
     Optional<PriceTracker> findWithLockById(long id);
 
     /**
+     * A game's trackers in every region, locked in ID order. A fixed order means two
+     * transactions locking the same trackers can't each hold one the other needs.
+     */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    List<PriceTracker> findWithLockByGameAndStatusOrderById(Game game, PriceTracker.Status status);
+
+    /**
      * Creates an active tracker unless one exists for this game and country. If another
      * transaction is creating the same tracker, this waits for it and then does nothing.
      *

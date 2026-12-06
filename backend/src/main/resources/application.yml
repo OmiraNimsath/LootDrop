@@ -18,6 +18,15 @@ spring:
     jdbc:
       # Flyway creates the session tables (V3), like every other table.
       initialize-schema: never
+  mail:
+    # SMTP for alert emails when lootdrop.notifications.mail.transport is smtp. Locally that is
+    # Mailpit, which catches every email and shows it at http://localhost:18025. On AWS, SES is used.
+    host: localhost
+    port: ${MAILPIT_SMTP_PORT:11025}
+    properties:
+      mail.smtp.connectiontimeout: 5000
+      mail.smtp.timeout: 10000
+      mail.smtp.writetimeout: 10000
   jpa:
     # Flyway owns the schema. Hibernate only checks that the entities match it, and refuses to start if not.
     hibernate:
@@ -51,6 +60,11 @@ management:
       # Adds /actuator/health/liveness and /actuator/health/readiness for ECS and the ALB.
       probes:
         enabled: true
+  health:
+    mail:
+      # Spring would report the app DOWN whenever the mail server is unreachable, and ECS would
+      # then restart healthy tasks. Alert emails are retried instead, so mail isn't a health check.
+      enabled: false
   info:
     build:
       enabled: true
@@ -82,6 +96,23 @@ lootdrop:
   watches:
     # Each watched game costs store requests, so one account may watch at most this many.
     max-per-user: 200
+  notifications:
+    # An alert that fails this many times is given up (FAILED). A deleted Discord webhook gives
+    # up at once: trying again can't help.
+    max-attempts: 5
+    # How often the worker moves new alerts from the outbox table to the notifications queue.
+    relay-delay: 5s
+    relay-batch-size: 100
+    # An alert still waiting this long after it was queued is queued again (its message was lost).
+    requeue-after: 30m
+    # The frontend, for "View in LootDrop" links in alerts.
+    web-base-url: ${LOOTDROP_WEB_BASE_URL:http://localhost:5173}
+    # Discord webhooks are only ever sent here; a saved webhook URL only supplies the path.
+    discord-base-url: https://discord.com
+    mail:
+      # smtp (Mailpit locally) or ses (Amazon SES on AWS).
+      transport: ${LOOTDROP_MAIL_TRANSPORT:smtp}
+      from: ${LOOTDROP_MAIL_FROM:LootDrop <alerts@lootdrop.local>}
   encryption:
     # AES-256 key for secrets stored in the database (Discord webhook URLs). Required: the API
     # refuses to start without it. Locally it comes from .env; on AWS from Secrets Manager.

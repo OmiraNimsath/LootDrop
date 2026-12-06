@@ -1,6 +1,7 @@
 package com.omiranimsath.lootdrop.watch;
 
 import com.omiranimsath.lootdrop.price.PriceTracker;
+import java.util.List;
 import java.util.Optional;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -17,9 +18,16 @@ public interface WatchRepository extends JpaRepository<Watch, Long> {
     @EntityGraph(attributePaths = {"tracker", "tracker.game"})
     Optional<Watch> findByIdAndUserId(long id, long userId);
 
+    /** The tracker of a watch, only if the watch belongs to this user. Doesn't load the watch. */
+    @Query("SELECT w.tracker.id FROM Watch w WHERE w.id = :id AND w.userId = :userId")
+    Optional<Long> findTrackerIdByIdAndUserId(long id, long userId);
+
     boolean existsByUserIdAndTracker(long userId, PriceTracker tracker);
 
     boolean existsByTracker(PriceTracker tracker);
+
+    /** Everyone watching this tracker, for evaluating their rules after a check. */
+    List<Watch> findByTracker(PriceTracker tracker);
 
     long countByUserId(long userId);
 
