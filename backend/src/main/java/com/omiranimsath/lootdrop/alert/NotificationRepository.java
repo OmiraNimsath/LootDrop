@@ -47,6 +47,16 @@ public interface NotificationRepository extends JpaRepository<Notification, Long
             countQuery = "SELECT count(DISTINCT n.eventKey) FROM Notification n WHERE n.userId = :userId")
     Page<String> findEventKeys(long userId, Pageable page);
 
+    /** Like {@link #findEventKeys}, for one watch: the alert history on a game's page. */
+    @Query(value = """
+            SELECT n.eventKey FROM Notification n WHERE n.userId = :userId AND n.watchId = :watchId
+            GROUP BY n.eventKey
+            ORDER BY max(n.createdAt) DESC, max(n.id) DESC""",
+            countQuery = """
+                    SELECT count(DISTINCT n.eventKey) FROM Notification n
+                    WHERE n.userId = :userId AND n.watchId = :watchId""")
+    Page<String> findEventKeysForWatch(long userId, long watchId, Pageable page);
+
     List<Notification> findByUserIdAndEventKeyIn(long userId, Collection<String> eventKeys);
 
     /**

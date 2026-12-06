@@ -215,8 +215,17 @@ class WatchControllerTest {
             verify(watches).list(7, WatchSort.BIGGEST_DISCOUNT, 2, 10);
         }
 
+        @Test
+        void canListOneGamesWatchesForTheGamePage() {
+            when(watches.list(7, 33L, WatchSort.NEWEST, 0, 24)).thenReturn(new PageImpl<>(List.of(), PageRequest.of(0, 24), 0));
+
+            assertThat(mvc.get().uri("/watches?gameId=33").with(user(ana))).hasStatusOk();
+            verify(watches).list(7, 33L, WatchSort.NEWEST, 0, 24);
+        }
+
         @ParameterizedTest
-        @ValueSource(strings = {"size=0", "size=101", "page=-1", "page=1001", "sort=price", "size=abc"})
+        @ValueSource(strings = {"size=0", "size=101", "page=-1", "page=1001", "sort=price", "size=abc", "gameId=0",
+                "gameId=x"})
         void rejectsBadParameters(String query) {
             assertThat(mvc.get().uri("/watches?" + query).with(user(ana))).hasStatus(400);
             verify(watches, never()).list(anyLong(), any(), anyInt(), anyInt());

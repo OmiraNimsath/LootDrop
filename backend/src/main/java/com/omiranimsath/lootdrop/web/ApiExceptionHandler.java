@@ -14,18 +14,27 @@ import com.omiranimsath.lootdrop.watch.AlreadyWatchingException;
 import com.omiranimsath.lootdrop.watch.NoPriceForTargetException;
 import com.omiranimsath.lootdrop.watch.WatchLimitReachedException;
 import com.omiranimsath.lootdrop.watch.WatchNotFoundException;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.stream.Collectors;
+import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.HttpStatusCode;
 import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.security.core.AuthenticationException;
 import org.springframework.security.web.csrf.CsrfException;
+import org.springframework.validation.FieldError;
+import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.context.request.WebRequest;
 import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExceptionHandler;
 
 /**
@@ -51,6 +60,30 @@ class ApiExceptionHandler extends ResponseEntityExceptionHandler {
 
     /** Seconds a client should wait before retrying when a store is unavailable. */
     private static final String RETRY_AFTER_SECONDS = "30";
+
+    /**
+     * A request body that failed validation. Spring's own answer only says "Invalid request
+     * content", so this adds which fields failed and why, for example
+     * {@code "errors": [{ "field": "password", "message": "size must be between 10 and 72" }]},
+     * so a form can show each message next to its field. Rejected values are never echoed: one
+     * of them could be a password.
+     */
+    @Override
+    protected @Nullable ResponseEntity<Object> handleMethodArgumentNotValid(MethodArgumentNotValidException e,
+            HttpHeaders headers, HttpStatusCode status, WebRequest request) {
+        List<Map<String, String>> errors = e.getBindingResult().getAllErrors().stream()
+                .map(error -> Map.of(
+                        "field", error instanceof FieldError field ? field.getField() : error.getObjectName(),
+                        "message", Objects.requireNonNullElse(error.getDefaultMessage(), "is not valid")))
+                .toList();
+        String summary = errors.stream()
+                .map(error -> error.get("field") + " " + error.get("message"))
+                .sorted()
+                .collect(Collectors.joining("; "));
+        ProblemDetail body = problem(HttpStatus.BAD_REQUEST, "VALIDATION_FAILED", "Check these fields: " + summary + ".");
+        body.setProperty("errors", errors);
+        return handleExceptionInternal(e, body, headers, HttpStatus.BAD_REQUEST, request);
+    }
 
     @ExceptionHandler(InvalidGameLinkException.class)
     ProblemDetail invalidGameLink(InvalidGameLinkException e) {

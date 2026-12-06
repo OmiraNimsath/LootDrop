@@ -95,6 +95,19 @@ class AccountControllerTest {
         }
 
         @Test
+        void saysWhichFieldsFailedSoAFormCanMarkThemButNeverEchoesTheValues() {
+            var response = assertThat(register("""
+                    { "email": "not-an-email", "password": "too short", "displayName": "Ana" }"""));
+
+            response.hasStatus(400).bodyJson().isLenientlyEqualTo("""
+                    { "code": "VALIDATION_FAILED",
+                      "detail": "Check these fields: email must be a well-formed email address; password size must be between 10 and 72.",
+                      "errors": [ { "field": "password", "message": "size must be between 10 and 72" },
+                                  { "field": "email", "message": "must be a well-formed email address" } ] }""");
+            response.bodyText().doesNotContain("too short").doesNotContain("not-an-email");
+        }
+
+        @Test
         void aTakenEmailIs409WithCode() {
             when(accounts.register(anyString(), anyString(), anyString())).thenThrow(new EmailAlreadyRegisteredException());
 

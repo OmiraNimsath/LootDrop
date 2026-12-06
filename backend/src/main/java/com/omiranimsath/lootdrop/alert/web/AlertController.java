@@ -5,6 +5,8 @@ import com.omiranimsath.lootdrop.alert.AlertFeedService;
 import com.omiranimsath.lootdrop.alert.TestNotificationService;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
+import jakarta.validation.constraints.Positive;
+import org.jspecify.annotations.Nullable;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -23,12 +25,17 @@ class AlertController {
         this.tests = tests;
     }
 
-    /** The alerts sent to this user, newest first. One entry per alert, whatever the channels. */
+    /**
+     * The alerts sent to this user, newest first. One entry per alert, whatever the channels.
+     *
+     * @param watchId only this watch's alerts, for a game's page
+     */
     @GetMapping("/alerts")
     AlertPageResponse alerts(@AuthenticationPrincipal SignedInUser user,
             @RequestParam(defaultValue = "0") @Min(0) @Max(1_000) int page,
-            @RequestParam(defaultValue = "20") @Min(1) @Max(100) int size) {
-        return AlertPageResponse.from(feed.feed(user.getUserId(), page, size));
+            @RequestParam(defaultValue = "20") @Min(1) @Max(100) int size,
+            @RequestParam(required = false) @Nullable @Positive Long watchId) {
+        return AlertPageResponse.from(feed.feed(user.getUserId(), watchId, page, size));
     }
 
     /**

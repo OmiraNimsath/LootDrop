@@ -329,6 +329,22 @@ class WatchServiceTest {
             assertThat(names(second)).containsExactly("ELDEN RING");
         }
 
+        @Test
+        void listsOneGamesWatchesOfTheUserOnly() {
+            Watch elden = service.create(ana, TestGames.ELDEN_RING, "LK", ANY_DISCOUNT);
+            service.create(ana, TestGames.COUNTER_STRIKE_2, "LK", ANY_DISCOUNT);
+            service.create(ben, TestGames.ELDEN_RING, "LK", ANY_DISCOUNT);
+            long gameId = elden.getTracker().getGame().getId();
+            flushAndClear();
+
+            Page<Watch> page = service.list(ana, gameId, WatchSort.NEWEST, 0, 10);
+
+            assertThat(page.getTotalElements()).isEqualTo(1);
+            assertThat(page.getContent()).extracting(Watch::getId).containsExactly(elden.getId());
+            assertThat(service.list(ben, gameId, WatchSort.NEWEST, 0, 10).getContent())
+                    .extracting(Watch::getId).doesNotContain(elden.getId());
+        }
+
         private static List<String> names(Page<Watch> page) {
             return page.map(watch -> watch.getTracker().getGame().getName()).getContent();
         }
