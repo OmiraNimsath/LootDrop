@@ -12,14 +12,16 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.SpringBootTest.WebEnvironment;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.config.annotation.authentication.configuration.AuthenticationConfiguration;
 import org.springframework.security.core.Authentication;
 import org.springframework.test.web.servlet.client.RestTestClient;
 
 /**
- * Registering, signing in and out over real HTTP with real cookies, against PostgreSQL. The
- * database is shared by the tests in this class, so each test uses its own email address.
+ * Registering, signing in and out over real HTTP with real cookies, against PostgreSQL. Sessions
+ * are stored in PostgreSQL too (Spring Session JDBC). The database is shared by the tests in this
+ * class, so each test uses its own email address.
  */
 @SpringBootTest(webEnvironment = WebEnvironment.RANDOM_PORT)
 @AutoConfigureRestTestClient
@@ -27,7 +29,8 @@ import org.springframework.test.web.servlet.client.RestTestClient;
 class AuthFlowIntegrationTest {
 
     private static final String PASSWORD = "correct horse battery";
-    private static final String SESSION_COOKIE = "JSESSIONID";
+    /** Spring Session's cookie name; the servlet container's own would be JSESSIONID. */
+    private static final String SESSION_COOKIE = "SESSION";
 
     @Autowired
     private RestTestClient client;
@@ -37,6 +40,9 @@ class AuthFlowIntegrationTest {
 
     @Autowired
     private AuthenticationConfiguration authentication;
+
+    @Autowired
+    private JdbcClient jdbc;
 
     @Test
     void theFirstResponseGivesTheBrowserACsrfTokenCookie() {
@@ -78,13 +84,44 @@ class AuthFlowIntegrationTest {
     @Test
     void signingOutEndsTheSessionOnTheServer() {
         BrowserSession browser = BrowserSession.signedIn(client, "ben@example.com", PASSWORD);
+        String sessionId = browser.cookie(SESSION_COOKIE);
         browser.get("/me").expectStatus().isOk();
 
         browser.post("/auth/logout").expectStatus().isNoContent();
 
-        // The browser still sends its old session cookie, but the server no longer accepts it.
-        assertThat(browser.cookie(SESSION_COOKIE)).isNotNull();
+        // The browser is told to delete the cookie...
+        assertThat(browser.cookie(SESSION_COOKIE)).isNull();
         browser.get("/me").expectStatus().isUnauthorized();
+        // ...and a copy kept by anyone else is useless, because the server deleted the session.
+        client.get().uri("/me").cookie(SESSION_COOKIE, sessionId).exchange().expectStatus().isUnauthorized();
+    }
+
+    @Test
+    void sessionsAreStoredInPostgresUntilSignOut() {
+        BrowserSession browser = BrowserSession.signedIn(client, "hal@example.com", PASSWORD);
+
+        assertThat(sessionsOf("hal@example.com")).isEqualTo(1);
+
+        browser.post("/auth/logout").expectStatus().isNoContent();
+
+        assertThat(sessionsOf("hal@example.com")).isZero();
+    }
+
+    @Test
+    void anEmailLongerThanSpringSessionsDefaultColumnCanSignIn() {
+        // 137 characters. Spring Session's own schema allows only 100 for the sign-in name.
+        String longEmail = "a".repeat(64) + "@" + "b".repeat(60) + ".example.com";
+
+        BrowserSession browser = BrowserSession.signedIn(client, longEmail, PASSWORD);
+
+        browser.get("/me").expectStatus().isOk().expectBody().jsonPath("$.email").isEqualTo(longEmail);
+    }
+
+    private long sessionsOf(String email) {
+        return jdbc.sql("SELECT count(*) FROM spring_session WHERE principal_name = ?")
+                .param(email)
+                .query(Long.class)
+                .single();
     }
 
     @Test
