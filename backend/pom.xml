@@ -60,6 +60,12 @@
             <artifactId>spring-boot-starter-security</artifactId>
         </dependency>
         <dependency>
+            <!-- Keeps sessions in PostgreSQL instead of in one server's memory, so a restart or a second
+                 server doesn't sign everyone out. -->
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-session-jdbc</artifactId>
+        </dependency>
+        <dependency>
             <!-- JPA with Hibernate for reading and writing PostgreSQL tables as Java objects. -->
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-starter-data-jpa</artifactId>
