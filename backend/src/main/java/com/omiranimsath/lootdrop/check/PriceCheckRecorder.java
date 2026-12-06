@@ -1,5 +1,7 @@
 package com.omiranimsath.lootdrop.check;
 
+import com.omiranimsath.lootdrop.alert.AlertService;
+import com.omiranimsath.lootdrop.game.Game;
 import com.omiranimsath.lootdrop.game.GameRepository;
 import com.omiranimsath.lootdrop.price.PriceProperties;
 import com.omiranimsath.lootdrop.price.PriceTracker;
@@ -34,14 +36,16 @@ public class PriceCheckRecorder {
     private final WatchRepository watches;
     private final GameRepository games;
     private final PriceTrackingService tracking;
+    private final AlertService alerts;
     private final PriceProperties properties;
 
     public PriceCheckRecorder(PriceTrackerRepository trackers, WatchRepository watches, GameRepository games,
-            PriceTrackingService tracking, PriceProperties properties) {
+            PriceTrackingService tracking, AlertService alerts, PriceProperties properties) {
         this.trackers = trackers;
         this.watches = watches;
         this.games = games;
         this.tracking = tracking;
+        this.alerts = alerts;
         this.properties = properties;
     }
 
@@ -69,8 +73,9 @@ public class PriceCheckRecorder {
     }
 
     /**
-     * Records what the store answered. Safe to run twice for the same check (a redelivered
-     * message): the same price again writes no new history point.
+     * Records what the store answered, and adds any alerts it causes to the outbox, in one
+     * transaction. Safe to run twice for the same check (a redelivered message): the same price
+     * again writes no new history point, and the rules that fired are disarmed by then.
      */
     @Transactional
     public void recordResult(long trackerId, PriceLookup lookup, Instant checkedAt) {
@@ -85,6 +90,7 @@ public class PriceCheckRecorder {
             case PriceLookup.NotFound notFound -> null;
         };
         tracking.recordCheck(tracker, price, checkedAt);
+        alerts.evaluateWatches(tracker, "check:" + checkedAt.toEpochMilli(), checkedAt);
     }
 
     /** Records that the store didn't answer, and schedules a retry with a growing delay. */
@@ -94,8 +100,27 @@ public class PriceCheckRecorder {
                 tracker.recordFailure(now.plus(properties.retryDelay(tracker.getConsecutiveFailures() + 1))));
     }
 
+    /**
+     * Saves newer details of a game. If it was just released, or became free to play, the
+     * watches in every region are evaluated now, not at their next price check.
+     *
+     * <p>Locks the game, then its trackers in ID order: the same order as everywhere else, so
+     * two transactions never wait for each other in a circle (a deadlock).
+     */
     @Transactional
     public void refreshDetails(long gameId, GameDetails details, Instant now) {
-        games.findById(gameId).ifPresent(game -> game.updateDetails(details, now));
+        Game game = games.findWithLockById(gameId).orElse(null);
+        if (game == null) {
+            return;
+        }
+        boolean wasComingSoon = game.isComingSoon();
+        boolean wasFree = game.isFree();
+        game.updateDetails(details, now);
+        if (game.isComingSoon() == wasComingSoon && game.isFree() == wasFree) {
+            return;
+        }
+        for (PriceTracker tracker : trackers.findWithLockByGameAndStatusOrderById(game, PriceTracker.Status.ACTIVE)) {
+            alerts.evaluateWatches(tracker, "details:" + now.toEpochMilli(), now);
+        }
     }
 }

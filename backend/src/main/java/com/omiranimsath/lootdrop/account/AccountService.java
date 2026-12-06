@@ -4,6 +4,7 @@ import com.omiranimsath.lootdrop.game.GameProperties;
 import com.omiranimsath.lootdrop.security.SecretEncryptor;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
+import java.util.Objects;
 import java.util.Optional;
 import org.hibernate.exception.ConstraintViolationException;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -91,9 +92,19 @@ public class AccountService {
     /** The decrypted webhook URL, for sending notifications. Never return it to the browser. */
     @Transactional(readOnly = true)
     public Optional<String> discordWebhookUrl(long userId) {
-        return users.findById(userId)
-                .map(AppUser::getDiscordWebhookEncrypted)
-                .map(encrypted -> encryptor.decrypt(encrypted, webhookContext(userId)));
+        return users.findById(userId).flatMap(this::discordWebhookUrl);
+    }
+
+    /**
+     * The decrypted webhook URL of an account already loaded. Not transactional, so a value that
+     * fails to decrypt doesn't mark the caller's transaction for rollback.
+     *
+     * @throws IllegalStateException if the stored value can't be decrypted
+     */
+    public Optional<String> discordWebhookUrl(AppUser user) {
+        String encrypted = user.getDiscordWebhookEncrypted();
+        return encrypted == null ? Optional.empty()
+                : Optional.of(encryptor.decrypt(encrypted, webhookContext(Objects.requireNonNull(user.getId()))));
     }
 
     /**

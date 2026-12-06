@@ -51,7 +51,9 @@ import software.amazon.awssdk.services.sqs.model.QueueAttributeName;
 // A mock web environment, like the real worker, which also runs as a web application (for health checks).
 @SpringBootTest(webEnvironment = WebEnvironment.MOCK, properties = {
         "lootdrop.prices.schedule-initial-delay=1h",
-        "lootdrop.aws.queues.retry-delay=0s"})
+        "lootdrop.aws.queues.retry-delay=0s",
+        // This test is about checks; AlertFlowIntegrationTest covers sending the alerts they cause.
+        "lootdrop.notifications.relay-initial-delay=1h"})
 @ActiveProfiles("worker")
 @Import({PostgresTestConfiguration.class, ElasticMqTestConfiguration.class})
 @TestMethodOrder(OrderAnnotation.class)

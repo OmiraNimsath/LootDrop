@@ -9,7 +9,6 @@ import com.omiranimsath.lootdrop.store.GameDetails;
 import com.omiranimsath.lootdrop.store.Price;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
-import java.util.Objects;
 import org.hibernate.exception.ConstraintViolationException;
 import org.jspecify.annotations.Nullable;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -94,9 +93,9 @@ public class WatchService {
      */
     @Transactional
     public Watch update(long userId, long watchId, @Nullable WatchRules rules, @Nullable Boolean paused) {
-        Watch watch = find(userId, watchId);
+        Watch watch = lockForChange(userId, watchId);
         if (rules != null) {
-            watch.changeRules(rules, targetCurrency(rules, watch.getTracker()));
+            watch.changeRules(rules, targetCurrency(rules, watch.getTracker()), MarketState.of(watch.getTracker()));
         }
         if (paused != null) {
             watch.setPaused(paused);
@@ -112,16 +111,27 @@ public class WatchService {
      */
     @Transactional
     public void delete(long userId, long watchId) {
-        Watch watch = find(userId, watchId);
+        // With the tracker locked, someone starting to watch the same game right now waits for
+        // this transaction, and then wakes the tracker up again, instead of the two racing.
+        Watch watch = lockForChange(userId, watchId);
+        PriceTracker tracker = watch.getTracker();
         watches.delete(watch);
         watches.flush();
-        // Lock the tracker first: someone starting to watch the same game right now waits for
-        // this transaction, and then wakes the tracker up again, instead of the two racing.
-        PriceTracker tracker = trackers.findWithLockById(Objects.requireNonNull(watch.getTracker().getId()))
-                .orElseThrow();
         if (!watches.existsByTracker(tracker)) {
             tracker.markIdle();
         }
+    }
+
+    /**
+     * Locks the watch's tracker, then reads the watch. The worker evaluates alert rules while
+     * holding the same lock, so a user's change can't overwrite the rules' armed state that an
+     * evaluation just saved, or the other way round. Reading the watch only after the lock
+     * means it is the latest version.
+     */
+    private Watch lockForChange(long userId, long watchId) {
+        long trackerId = watches.findTrackerIdByIdAndUserId(watchId, userId).orElseThrow(WatchNotFoundException::new);
+        trackers.findWithLockById(trackerId).orElseThrow(WatchNotFoundException::new);
+        return find(userId, watchId);
     }
 
     /** The target price is in the currency the game is sold in, in the watch's region. */

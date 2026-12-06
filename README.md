@@ -25,7 +25,8 @@ You need **Docker** and **Node.js 26+**.
 # 1. Once: create your local settings (git-ignored)
 cp .env.example .env
 
-# 2. Start the API, the worker, PostgreSQL and the queue emulator (the API creates its tables on startup)
+# 2. Start the API, the worker, PostgreSQL, the queue emulator and the email catcher
+#    (the API creates its tables on startup)
 docker compose up --build -d
 
 # 3. Start the frontend dev server, then open the URL it prints
@@ -40,12 +41,15 @@ npm run dev
 | API | http://localhost:8080/api, for example `/api/hello` and `/api/actuator/health` |
 | PostgreSQL | `localhost:5432`, database, user and password `lootdrop` |
 | Queues (ElasticMQ) | http://localhost:19325 shows each queue and its message count |
+| Alert emails (Mailpit) | http://localhost:18025 shows every email the app sent; none leave your computer |
 
 The Vite dev server forwards `/api` requests to the API, so the browser sees one origin, as it will in production.
 
 The **worker** is the same image as the API, started with the `worker` profile. Every minute it finds games whose price check is due and queues them; it then reads the queue, asks Steam for the prices in batches, and records them. Locally the queues run in [ElasticMQ](https://github.com/softwaremill/elasticmq), an open-source SQS emulator with the same API, so the code is the same as on AWS.
 
-**Port already in use?** Change `API_PORT`, `POSTGRES_PORT` or `ELASTICMQ_PORT` in `.env`. Docker Compose and Vite both read that file, so nothing else needs to change.
+When a price check finds a change that matches someone's alert rule (a sale starts, the target price is reached, the game is released or free to keep), the worker writes the alert to the `notification` table in the same transaction as the new price: a **transactional outbox**, so an alert can't be lost between the two. Every few seconds it moves new alerts to the notifications queue, and sends each one by email and to the user's Discord webhook. Each rule alerts once when its condition starts to hold, and again only after the condition stopped holding (the sale ended), so a long sale doesn't send an alert at every check. Locally, emails go to [Mailpit](https://mailpit.axllent.org/) instead of Amazon SES.
+
+**Port already in use?** Change `API_PORT`, `POSTGRES_PORT`, `ELASTICMQ_PORT` or `MAILPIT_UI_PORT` in `.env`. Docker Compose and Vite both read that file, so nothing else needs to change.
 
 Stop everything with `docker compose down`. Add `--volumes` to also delete the database.
 
