@@ -49,6 +49,8 @@ The **worker** is the same image as the API, started with the `worker` profile. 
 
 When a price check finds a change that matches someone's alert rule (a sale starts, the target price is reached, the game is released or free to keep), the worker writes the alert to the `notification` table in the same transaction as the new price: a **transactional outbox**, so an alert can't be lost between the two. Every few seconds it moves new alerts to the notifications queue, and sends each one by email and to the user's Discord webhook. Each rule alerts once when its condition starts to hold, and again only after the condition stopped holding (the sale ended), so a long sale doesn't send an alert at every check. Locally, emails go to [Mailpit](https://mailpit.axllent.org/) instead of Amazon SES.
 
+Every 3 hours the worker also reads Epic's public free games feed. The free games page shows what is free now and what comes next, and each newly free game is announced once to users who turned Epic alerts on. Epic has no public price API for other games, so LootDrop tracks prices on Steam only.
+
 **Port already in use?** Change `API_PORT`, `POSTGRES_PORT`, `ELASTICMQ_PORT` or `MAILPIT_UI_PORT` in `.env`. Docker Compose and Vite both read that file, so nothing else needs to change.
 
 Stop everything with `docker compose down`. Add `--volumes` to also delete the database.

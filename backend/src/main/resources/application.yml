@@ -131,6 +131,17 @@ lootdrop:
     default-country: LK
     preview-cache-ttl: 10m
     search-cache-ttl: 1h
+  epic:
+    # Epic's public free games feed, verified against the live response on 2026-12-06 (see
+    # src/test/resources/fixtures/epic/README.md).
+    base-url: https://store-site-backend-static.ak.epicgames.com
+    country: LK
+    locale: en-US
+    connect-timeout: 3s
+    read-timeout: 10s
+    user-agent: ${lootdrop.steam.user-agent}
+    # Free games change about once a week; reading every 3 hours keeps alerts timely with 8 requests a day.
+    sync-delay: 3h
   steam:
     base-url: https://store.steampowered.com
     # Apps per batched price request. 100 worked in a live test on 2026-12-05; 50 leaves headroom.

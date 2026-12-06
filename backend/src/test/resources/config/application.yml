@@ -4,3 +4,7 @@ lootdrop:
   encryption:
     # A throwaway key used only by tests.
     key: ufpnfHrIwMYdtKENsgm+TiYqAVjxqGB+ZGK+87xt5no=
+  epic:
+    # Tests never call the real Epic: the worker's sync job waits an hour (longer than any test
+    # run), and tests that read the feed point base-url at WireMock.
+    sync-initial-delay: 1h
