@@ -2,6 +2,7 @@ package com.omiranimsath.lootdrop.alert.web;
 
 import com.omiranimsath.lootdrop.alert.AlertFeedService.AlertEvent;
 import com.omiranimsath.lootdrop.alert.AlertFeedService.Delivery;
+import com.omiranimsath.lootdrop.alert.AlertMessage.Detail;
 import com.omiranimsath.lootdrop.alert.NotificationStatus;
 import java.time.Instant;
 import java.util.List;
@@ -10,6 +11,7 @@ import org.jspecify.annotations.Nullable;
 /**
  * One alert in the feed.
  *
+ * @param details    the facts as label and value, such as "Was" and "USD 24.99", already formatted
  * @param gameId     LootDrop's game ID, for a link to the game page; null for Epic games
  * @param link       the LootDrop game page, or the store page
  * @param deliveries what happened on each channel (email, Discord)
@@ -19,6 +21,7 @@ public record AlertResponse(
         String type,
         String title,
         String text,
+        List<Detail> details,
         @Nullable Long gameId,
         String gameName,
         @Nullable String imageUrl,
@@ -54,6 +57,7 @@ public record AlertResponse(
 
     static AlertResponse from(AlertEvent event) {
         return new AlertResponse(event.id(), event.type().name(), event.message().title(), event.message().text(),
+                event.message().details(),
                 event.payload().gameId(), event.payload().gameName(), event.payload().imageUrl(),
                 event.payload().storeUrl(), event.message().link(), event.createdAt(),
                 event.deliveries().stream().map(DeliveryResponse::from).toList());

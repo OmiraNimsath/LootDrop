@@ -55,7 +55,7 @@ public class EpicSyncService {
     private AlertPayload payload(EpicFreeGame game) {
         Price price = game.normalPriceMinor() == null || game.currency() == null ? null
                 : new Price(game.currency(), game.normalPriceMinor(), 0, 100);
-        return new AlertPayload(null, game.title(), game.storeUrl(), game.imageUrl(), properties.country(), price,
+        return new AlertPayload(null, game.title(), game.storeUrl(), game.imageUrl(), properties.country(), price, null,
                 null, null, game.endsAt());
     }
 

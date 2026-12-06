@@ -3,6 +3,7 @@ package com.omiranimsath.lootdrop.alert;
 import static com.github.tomakehurst.wiremock.client.WireMock.aResponse;
 import static com.github.tomakehurst.wiremock.client.WireMock.equalTo;
 import static com.github.tomakehurst.wiremock.client.WireMock.get;
+import static com.github.tomakehurst.wiremock.client.WireMock.matchingJsonPath;
 import static com.github.tomakehurst.wiremock.client.WireMock.okJson;
 import static com.github.tomakehurst.wiremock.client.WireMock.post;
 import static com.github.tomakehurst.wiremock.client.WireMock.postRequestedFor;
@@ -166,6 +167,10 @@ class AlertFlowIntegrationTest {
         await().atMost(WAIT).until(() -> notifications(watch).equals(List.of("EMAIL SENT 1", "DISCORD SENT 1")));
         assertThat(emailsTo("alert-ann@example.com")).containsExactly("Game 1245620 is 50% off");
         assertThat(discordPosts(path)).isEqualTo(1);
+        // The embed shows the lowest price LootDrop recorded, which is this one.
+        discord.verify(postRequestedFor(urlPathEqualTo(path))
+                .withRequestBody(matchingJsonPath("$.embeds[0].fields[3].name", equalTo("Lowest tracked")))
+                .withRequestBody(matchingJsonPath("$.embeds[0].fields[3].value", equalTo("USD 29.99 (now)"))));
 
         // The same sale at the next check, then the sale ends: nothing new.
         check(watch, "1245620", HALF_PRICE);

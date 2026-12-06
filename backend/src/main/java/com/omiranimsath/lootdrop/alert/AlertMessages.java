@@ -1,10 +1,13 @@
 package com.omiranimsath.lootdrop.alert;
 
+import com.omiranimsath.lootdrop.alert.AlertMessage.Detail;
 import com.omiranimsath.lootdrop.store.Price;
 import java.math.BigDecimal;
 import java.time.ZoneOffset;
 import java.time.format.DateTimeFormatter;
+import java.util.ArrayList;
 import java.util.Currency;
+import java.util.List;
 import java.util.Locale;
 import org.springframework.stereotype.Component;
 
@@ -32,9 +35,10 @@ public class AlertMessages {
             case RELEASED -> name + " is out now";
             case EPIC_FREE_GAME -> name + " is free on Epic Games";
         };
+        boolean freeGame = type == NotificationType.FREE_TO_KEEP || type == NotificationType.EPIC_FREE_GAME;
         StringBuilder text = new StringBuilder();
         if (price != null) {
-            text.append("Now ").append(money(price.currency(), price.finalMinor()));
+            text.append("Now ").append(price.finalMinor() == 0 ? "free" : money(price.currency(), price.finalMinor()));
             if (price.discountPercent() > 0) {
                 text.append(" (was ").append(money(price.currency(), price.initialMinor())).append(")");
             }
@@ -46,14 +50,50 @@ public class AlertMessages {
         if (type == NotificationType.TARGET_REACHED && payload.targetPriceMinor() != null && payload.targetCurrency() != null) {
             text.append(" Your target was ").append(money(payload.targetCurrency(), payload.targetPriceMinor())).append('.');
         }
-        if (type == NotificationType.FREE_TO_KEEP || type == NotificationType.EPIC_FREE_GAME) {
+        if (freeGame) {
             text.append(text.isEmpty() ? "" : " ").append(payload.endsAt() == null
                     ? "Claim it before the offer ends; it is yours to keep."
                     : "Free until " + END_TIME.format(payload.endsAt()) + "; claim it before then and it is yours to keep.");
         }
         String link = payload.gameId() == null ? payload.storeUrl()
                 : properties.webBaseUrl().resolve("/games/" + payload.gameId()).toString();
-        return new AlertMessage(title, text.toString().strip(), link, payload.storeUrl(), payload.imageUrl());
+        return new AlertMessage(title, text.toString().strip(), details(type, payload, freeGame), link,
+                payload.storeUrl(), payload.imageUrl());
+    }
+
+    /** Was, Now, Discount and Lowest tracked, as the brief's Discord embed shows them, plus the target or end time. */
+    private static List<Detail> details(NotificationType type, AlertPayload payload, boolean freeGame) {
+        List<Detail> details = new ArrayList<>();
+        Price price = payload.price();
+        if (price != null) {
+            if (price.discountPercent() > 0) {
+                details.add(new Detail("Was", money(price.currency(), price.initialMinor())));
+            }
+            details.add(new Detail("Now", amount(price.currency(), price.finalMinor())));
+            if (price.discountPercent() > 0) {
+                details.add(new Detail("Discount", price.discountPercent() + "% off"));
+            }
+        } else if (freeGame) {
+            details.add(new Detail("Now", "Free"));
+        }
+        Price lowest = payload.lowestPrice();
+        if (price != null && lowest != null && lowest.currency().equals(price.currency())) {
+            String value = amount(lowest.currency(), lowest.finalMinor());
+            // The current price is part of the history, so it can be the lowest itself.
+            details.add(new Detail("Lowest tracked", price.finalMinor() <= lowest.finalMinor() ? value + " (now)" : value));
+        }
+        if (type == NotificationType.TARGET_REACHED && payload.targetPriceMinor() != null && payload.targetCurrency() != null) {
+            details.add(new Detail("Your target", money(payload.targetCurrency(), payload.targetPriceMinor())));
+        }
+        if (freeGame && payload.endsAt() != null) {
+            details.add(new Detail("Free until", END_TIME.format(payload.endsAt())));
+        }
+        return List.copyOf(details);
+    }
+
+    /** "Free" for 0, otherwise the amount with its currency. */
+    private static String amount(String currency, long minor) {
+        return minor == 0 ? "Free" : money(currency, minor);
     }
 
     /** For example "USD 14.99", using the currency's own number of decimal places. */
