@@ -3,6 +3,7 @@ package com.omiranimsath.lootdrop.web;
 import com.omiranimsath.lootdrop.account.EmailAlreadyRegisteredException;
 import com.omiranimsath.lootdrop.game.GameNotFoundException;
 import com.omiranimsath.lootdrop.game.InvalidGameLinkException;
+import com.omiranimsath.lootdrop.security.TooManyLoginAttemptsException;
 import com.omiranimsath.lootdrop.store.GameStoreUnavailableException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -72,6 +73,17 @@ class ApiExceptionHandler extends ResponseEntityExceptionHandler {
     ProblemDetail badCredentials(BadCredentialsException e) {
         // The same answer for an unknown email and a wrong password, so it doesn't reveal which emails have accounts.
         return problem(HttpStatus.UNAUTHORIZED, "BAD_CREDENTIALS", "The email or password is incorrect.");
+    }
+
+    @ExceptionHandler(TooManyLoginAttemptsException.class)
+    ResponseEntity<ProblemDetail> tooManyLoginAttempts(TooManyLoginAttemptsException e) {
+        // Round up, so a client that waits exactly this long is never still blocked.
+        long seconds = Math.max(1, e.getRetryAfter().plusMillis(999).toSeconds());
+        ProblemDetail body = problem(HttpStatus.TOO_MANY_REQUESTS, "TOO_MANY_ATTEMPTS",
+                "Too many failed sign-ins. Try again in " + Math.ceilDiv(seconds, 60) + " minute(s).");
+        return ResponseEntity.status(HttpStatus.TOO_MANY_REQUESTS)
+                .header(HttpHeaders.RETRY_AFTER, Long.toString(seconds))
+                .body(body);
     }
 
     @ExceptionHandler(AuthenticationException.class)

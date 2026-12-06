@@ -56,6 +56,13 @@ management:
       enabled: true
 
 lootdrop:
+  security:
+    login:
+      # After 5 failed sign-ins for one email, or 20 from one IP address, refuse sign-in
+      # (with 429) until 15 minutes after the first of those failures.
+      max-failures-per-email: 5
+      max-failures-per-ip: 20
+      window: 15m
   games:
     # Sri Lanka: Steam shows prices there in USD.
     default-country: LK
