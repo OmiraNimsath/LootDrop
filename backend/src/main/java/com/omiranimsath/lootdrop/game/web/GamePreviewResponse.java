@@ -43,7 +43,7 @@ public record GamePreviewResponse(
     /** Money in minor units (cents) plus the currency; the frontend formats it for display. */
     public record PriceResponse(String currency, long initialMinor, long finalMinor, int discountPercent) {
 
-        static @Nullable PriceResponse from(@Nullable Price price) {
+        public static @Nullable PriceResponse from(@Nullable Price price) {
             return price == null
                     ? null
                     : new PriceResponse(price.currency(), price.initialMinor(), price.finalMinor(), price.discountPercent());
