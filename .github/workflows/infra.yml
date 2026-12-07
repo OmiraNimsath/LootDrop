@@ -1,7 +1,4 @@
-      - name: terraform validate
-        env:
-          TF_PLUGIN_CACHE_DIR: ${{ runner.temp }}/terraform-plugin-cache # one download for all four stacks
-        run: |name: Infrastructure
+name: Infrastructure
 
 # Terraform for the stacks in infra/live (see infra/README.md).
 # - On pull requests: check formatting, validate, lint, and post each stack's plan as a comment.
