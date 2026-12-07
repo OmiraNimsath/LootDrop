@@ -4,6 +4,10 @@ name: Dependency review
 # Actions) and fails if the pull request adds a dependency, or a version of one, with a known
 # vulnerability rated high or critical. Dependabot keeps what is already there up to date; this
 # stops new problems coming in.
+#
+# It needs the repository's dependency graph (Settings > Advanced Security > Dependency graph).
+# While that is off, GitHub refuses the comparison, and this job passes with a warning saying so
+# instead of failing every pull request.
 
 on:
   pull_request:
@@ -20,7 +24,24 @@ jobs:
       contents: read
       pull-requests: write # to comment on the pull request when it fails
     steps:
+      - name: Is the dependency graph on?
+        id: graph
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          if gh api "repos/$GITHUB_REPOSITORY/dependency-graph/compare/$BASE...$HEAD" --silent 2> error.txt; then
+            echo "on=true" >> "$GITHUB_OUTPUT"
+          elif grep -q "HTTP 403" error.txt; then
+            echo "::warning title=Dependency review skipped::The repository's dependency graph is off, so GitHub can't compare dependencies. Turn it on in Settings > Advanced Security > Dependency graph."
+          else
+            cat error.txt
+            exit 1
+          fi
+
       - name: Review the dependency changes
+        if: steps.graph.outputs.on == 'true'
         uses: actions/dependency-review-action@bbc44d14a204704ccc493733616cd1e93a0321ec # v5.0.1
         with:
           fail-on-severity: high
