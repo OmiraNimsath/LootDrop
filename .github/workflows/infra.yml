@@ -48,7 +48,7 @@ jobs:
     uses: ./.github/workflows/_terraform-checks.yml
 
   plan:
-    name: Plan ${{ matrix.stack }}
+    name: Plan # GitHub adds the stack: "Plan (staging)"
     needs: check
     # Pull requests from forks get no AWS sign-in, so they stop at the checks.
     if: >-
