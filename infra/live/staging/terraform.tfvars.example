@@ -1,0 +1,14 @@
+# For running plans from your own computer (infra/README.md). Copy to terraform.tfvars, which
+# Git ignores, and fill in. In GitHub Actions the same values come from the repository's
+# settings instead (.github/actions/terraform/variables.sh).
+
+state_bucket = "lootdrop-tfstate-123456789012" # the bootstrap stack's TF_STATE_BUCKET output
+alarm_emails = ["you@example.com"]
+
+# With a domain (its certificate must be in us-east-1):
+# domain_name     = "staging.lootdrop.example.com"
+# certificate_arn = "arn:aws:acm:us-east-1:123456789012:certificate/..."
+
+# 0 stops the API and worker while staging is idle.
+# api_desired_count    = 0
+# worker_desired_count = 0
