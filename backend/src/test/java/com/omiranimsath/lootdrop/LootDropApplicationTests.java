@@ -67,4 +67,15 @@ class LootDropApplicationTests {
                 .expectHeader().value(RequestIdFilter.HEADER, id -> assertThat(id).hasSize(36));
     }
 
+    @Test
+    void theApiDescribesItselfForAnyoneToRead() {
+        client.get().uri("/v3/api-docs").exchange()
+                .expectStatus().isOk()
+                .expectBody()
+                .jsonPath("$.info.title").isEqualTo("LootDrop API")
+                .jsonPath("$.paths['/watches'].get").exists()
+                .jsonPath("$.paths['/epic/free-games'].get").exists();
+
+        client.get().uri("/swagger-ui/index.html").exchange().expectStatus().isOk();
+    }
 }

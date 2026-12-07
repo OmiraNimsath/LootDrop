@@ -50,6 +50,13 @@ server:
         # A second defence against CSRF, alongside the token.
         same-site: lax
 
+springdoc:
+  swagger-ui:
+    # "Try it out" on /api/swagger-ui.html copies the XSRF-TOKEN cookie into the X-XSRF-TOKEN
+    # header, as the frontend does, so changes work there too once signed in.
+    csrf:
+      enabled: true
+
 management:
   endpoints:
     web:

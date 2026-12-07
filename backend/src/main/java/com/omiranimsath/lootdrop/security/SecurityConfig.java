@@ -58,6 +58,8 @@ public class SecurityConfig {
                         // ...and this week's Epic free games.
                         .requestMatchers(HttpMethod.GET, "/epic/free-games").permitAll()
                         .requestMatchers("/actuator/health/**", "/actuator/info").permitAll()
+                        // The API's OpenAPI description and the Swagger UI page that reads it.
+                        .requestMatchers(HttpMethod.GET, "/v3/api-docs/**", "/swagger-ui/**", "/swagger-ui.html").permitAll()
                         .anyRequest().authenticated())
                 // spa(): the token cookie is readable by JavaScript, and the token is accepted from the header.
                 // The cookie's path is "/" rather than the default "/api": the pages are served from "/",
