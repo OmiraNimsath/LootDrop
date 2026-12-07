@@ -10,6 +10,10 @@ output "AWS_PLAN_ROLE_ARN" {
   value = aws_iam_role.plan.arn
 }
 
+output "AWS_BUILD_ROLE_ARN" {
+  value = aws_iam_role.build.arn
+}
+
 output "AWS_STAGING_ROLE_ARN" {
   value = aws_iam_role.deploy["staging"].arn
 }

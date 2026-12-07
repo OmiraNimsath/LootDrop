@@ -57,11 +57,12 @@ terraform apply
 ```
 
 It creates the state bucket `lootdrop-tfstate-<account number>`, GitHub as an identity provider,
-and three roles:
+and four roles:
 
 | Role | Used by | Can |
 | --- | --- | --- |
 | `lootdrop-github-plan` | pull requests, the nightly drift check | read everything, change nothing |
+| `lootdrop-github-build` | the deploy workflow's build job, on `main` | push images to the LootDrop registry |
 | `lootdrop-github-staging` | jobs in the GitHub environment `staging` | apply and deploy staging and shared |
 | `lootdrop-github-production` | jobs in the GitHub environment `production`, after approval | apply and deploy production |
 
@@ -89,6 +90,7 @@ In the repository's **Settings → Secrets and variables → Actions**:
 | --- | --- |
 | `TF_STATE_BUCKET` | output `TF_STATE_BUCKET` |
 | `AWS_PLAN_ROLE_ARN` | output `AWS_PLAN_ROLE_ARN` |
+| `AWS_BUILD_ROLE_ARN` | output `AWS_BUILD_ROLE_ARN` |
 | `AWS_STAGING_ROLE_ARN` | output `AWS_STAGING_ROLE_ARN` |
 | `AWS_PRODUCTION_ROLE_ARN` | output `AWS_PRODUCTION_ROLE_ARN` |
 

@@ -5,8 +5,9 @@
 # 2. GitHub as an OpenID Connect identity provider, so a workflow can prove to AWS which
 #    repository, branch or environment it runs for, and get short-lived credentials. No AWS
 #    access keys are stored anywhere.
-# 3. Three roles the workflows can assume:
+# 3. Four roles the workflows can assume:
 #    - plan:       read-only; for plans on pull requests and the nightly drift check.
+#    - build:      pushes images to the registry, only from main.
 #    - staging:    applies Terraform and deploys, only from the GitHub "staging" environment.
 #    - production: the same, only from the GitHub "production" environment, which requires a
 #                  reviewer's approval before any job using it starts.
@@ -125,6 +126,7 @@ data "aws_iam_policy_document" "trust" {
       "repo:${var.github_repository}:pull_request",
       "repo:${var.github_repository}:ref:refs/heads/develop", # the nightly drift check
     ]
+    build      = ["repo:${var.github_repository}:ref:refs/heads/main"] # the deploy workflow's build job
     staging    = ["repo:${var.github_repository}:environment:staging"]
     production = ["repo:${var.github_repository}:environment:production"]
   }
@@ -187,6 +189,41 @@ resource "aws_iam_role_policy" "plan_extras" {
   name   = "terraform-plan-extras"
   role   = aws_iam_role.plan.id
   policy = data.aws_iam_policy_document.plan_extras.json
+}
+
+# ---------- build: push images ----------
+#
+# The deploy workflow builds the image once, on main, and pushes it to the registry; the
+# environments' jobs then deploy that same image. Pushing is all this role can do.
+
+resource "aws_iam_role" "build" {
+  name                 = "lootdrop-github-build"
+  description          = "Pushes LootDrop images to ECR from the deploy workflow on main."
+  assume_role_policy   = data.aws_iam_policy_document.trust["build"].json
+  max_session_duration = 3600
+}
+
+data "aws_iam_policy_document" "build" {
+  statement {
+    sid       = "SignInToTheRegistry"
+    actions   = ["ecr:GetAuthorizationToken"]
+    resources = ["*"] # not tied to a repository
+  }
+
+  statement {
+    sid = "PushToLootDropsRepository"
+    actions = [
+      "ecr:BatchCheckLayerAvailability", "ecr:InitiateLayerUpload", "ecr:UploadLayerPart",
+      "ecr:CompleteLayerUpload", "ecr:PutImage", "ecr:BatchGetImage", "ecr:DescribeImages",
+    ]
+    resources = ["arn:aws:ecr:${var.region}:${local.account_id}:repository/lootdrop"]
+  }
+}
+
+resource "aws_iam_role_policy" "build" {
+  name   = "push-images"
+  role   = aws_iam_role.build.id
+  policy = data.aws_iam_policy_document.build.json
 }
 
 # ---------- The most an environment's ECS tasks may ever do ----------
