@@ -1,0 +1,52 @@
+name: CodeQL
+
+# Static analysis for security bugs (injection, unsafe deserialisation, open redirects, ...) in
+# the Java backend, the TypeScript frontend and these GitHub Actions workflows. Findings appear
+# under Security > Code scanning, and on the pull request that introduces them.
+#
+# build-mode none reads the source without compiling it, so this needs neither Java 25 nor a
+# Maven build. It also runs every Monday, because CodeQL's queries improve over time and can find
+# problems in code that hasn't changed.
+
+on:
+  push:
+    branches: [develop, main]
+  pull_request:
+  schedule:
+    - cron: '0 1 * * 1' # Mondays, 06:30 in Sri Lanka
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+jobs:
+  analyze:
+    name: Analyze # GitHub adds the language: "Analyze (java-kotlin)"
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      security-events: write # to upload the results to code scanning
+    strategy:
+      fail-fast: false
+      matrix:
+        language: [actions, java-kotlin, javascript-typescript]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Set up CodeQL
+        uses: github/codeql-action/init@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
+        with:
+          languages: ${{ matrix.language }}
+          build-mode: none
+          # The default queries plus more security queries, which find more at the cost of a few
+          # more false positives.
+          queries: security-extended
+
+      - name: Analyze
+        uses: github/codeql-action/analyze@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
+        with:
+          category: /language:${{ matrix.language }}

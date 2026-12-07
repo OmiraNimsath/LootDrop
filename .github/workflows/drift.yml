@@ -26,7 +26,7 @@ env:
 
 jobs:
   drift:
-    name: Drift in ${{ matrix.stack }}
+    name: Drift check # GitHub adds the stack: "Drift check (staging)"
     if: vars.AWS_PLAN_ROLE_ARN != ''
     runs-on: ubuntu-latest
     timeout-minutes: 20
