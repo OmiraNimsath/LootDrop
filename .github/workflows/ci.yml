@@ -26,6 +26,7 @@ jobs:
     outputs:
       backend: ${{ steps.filter.outputs.backend }}
       frontend: ${{ steps.filter.outputs.frontend }}
+      infra: ${{ steps.filter.outputs.infra }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
@@ -41,6 +42,18 @@ jobs:
               - 'frontend/**'
               - '.github/workflows/ci.yml'
               - '.github/scripts/**'
+            infra:
+              - 'infra/**'
+              - '.github/workflows/ci.yml'
+              - '.github/workflows/_terraform-checks.yml'
+
+  infra:
+    name: Infrastructure (format, validate, lint)
+    needs: changes
+    if: needs.changes.outputs.infra == 'true'
+    # The same checks the Infrastructure workflow runs before its plans. It also posts the plans,
+    # which need AWS; these don't.
+    uses: ./.github/workflows/_terraform-checks.yml
 
   backend:
     name: Backend (build and test)

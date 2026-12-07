@@ -1,0 +1,171 @@
+name: Infrastructure
+
+# Terraform for the stacks in infra/live (see infra/README.md).
+# - On pull requests: check formatting, validate, lint, and post each stack's plan as a comment.
+# - On main (a release or hotfix merge): apply shared, then staging, then production, which waits
+#   for a reviewer's approval in the "production" GitHub environment.
+# Until infra/bootstrap has been applied and its outputs saved as repository variables, only the
+# checks run: the AWS jobs are skipped.
+
+on:
+  pull_request:
+    paths:
+      - 'infra/**'
+      - '.github/workflows/infra.yml'
+      - '.github/workflows/_terraform-checks.yml'
+      - '.github/actions/terraform/**'
+      - '.github/scripts/terraform-*.sh'
+  push:
+    branches: [main]
+    paths:
+      - 'infra/**'
+      - '.github/workflows/infra.yml'
+      - '.github/actions/terraform/**'
+  # Re-applies main, for example after changing a repository variable such as STAGING_DESIRED_COUNT.
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+# The stacks' settings, from the repository's variables and secrets (infra/README.md, "2. Connect
+# GitHub"). .github/actions/terraform turns them into Terraform variables.
+env:
+  TF_STATE_BUCKET: ${{ vars.TF_STATE_BUCKET }}
+  OWNER_EMAIL: ${{ secrets.OWNER_EMAIL }}
+  PRODUCTION_DOMAIN: ${{ vars.PRODUCTION_DOMAIN }}
+  PRODUCTION_CERTIFICATE_ARN: ${{ vars.PRODUCTION_CERTIFICATE_ARN }}
+  STAGING_DOMAIN: ${{ vars.STAGING_DOMAIN }}
+  STAGING_CERTIFICATE_ARN: ${{ vars.STAGING_CERTIFICATE_ARN }}
+  STAGING_DESIRED_COUNT: ${{ vars.STAGING_DESIRED_COUNT }}
+
+jobs:
+  check:
+    name: Checks
+    uses: ./.github/workflows/_terraform-checks.yml
+
+  plan:
+    name: Plan ${{ matrix.stack }}
+    needs: check
+    # Pull requests from forks get no AWS sign-in, so they stop at the checks.
+    if: >-
+      github.event_name == 'pull_request' && vars.AWS_PLAN_ROLE_ARN != '' &&
+      github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      id-token: write      # to sign in to AWS with OpenID Connect
+      pull-requests: write # to post the plan
+    strategy:
+      fail-fast: false # one stack's failed plan shouldn't hide the others'
+      matrix:
+        stack: [shared, staging, production]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: ./.github/actions/terraform
+        with:
+          stack: ${{ matrix.stack }}
+          role-to-assume: ${{ vars.AWS_PLAN_ROLE_ARN }}
+
+      - name: terraform plan
+        id: plan
+        env:
+          STACK: ${{ matrix.stack }}
+        run: |
+          set -o pipefail
+          terraform -chdir="infra/live/$STACK" plan -no-color -lock-timeout=5m 2>&1 | tee plan.txt
+
+      - name: Post the plan on the pull request
+        if: always() && (steps.plan.outcome == 'success' || steps.plan.outcome == 'failure')
+        env:
+          GH_TOKEN: ${{ github.token }}
+          STACK: ${{ matrix.stack }}
+          OUTCOME: ${{ steps.plan.outcome }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: bash .github/scripts/terraform-plan-comment.sh "$STACK" "$OUTCOME" plan.txt
+
+  # ---------- On main: apply, one stack after the other ----------
+  # Each job plans and applies the saved plan, so what is applied is exactly what was shown in
+  # the log. The deploy workflow waits for these jobs when the same commit changes both.
+
+  apply-shared:
+    name: Apply shared
+    needs: check
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && vars.AWS_STAGING_ROLE_ARN != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 60 # creating the database takes 10 to 15 minutes
+    # The staging role applies shared too: its plan was reviewed on the pull request (docs/adr).
+    environment: staging
+    concurrency:
+      group: terraform-shared
+      cancel-in-progress: false # never stop Terraform halfway through an apply
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./.github/actions/terraform
+        with:
+          stack: shared
+          role-to-assume: ${{ vars.AWS_STAGING_ROLE_ARN }}
+      - name: terraform plan
+        run: terraform -chdir=infra/live/shared plan -lock-timeout=10m -out=tfplan
+      - name: terraform apply
+        run: terraform -chdir=infra/live/shared apply -lock-timeout=10m tfplan
+
+  apply-staging:
+    name: Apply staging
+    needs: apply-shared
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment: staging
+    concurrency:
+      group: terraform-staging
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./.github/actions/terraform
+        with:
+          stack: staging
+          role-to-assume: ${{ vars.AWS_STAGING_ROLE_ARN }}
+      - name: terraform plan
+        run: terraform -chdir=infra/live/staging plan -lock-timeout=10m -out=tfplan
+      - name: terraform apply
+        run: terraform -chdir=infra/live/staging apply -lock-timeout=10m tfplan
+      - name: Write job summary
+        run: echo "Staging is at $(terraform -chdir=infra/live/staging output -raw url)" >> "$GITHUB_STEP_SUMMARY"
+
+  apply-production:
+    name: Apply production
+    needs: apply-staging
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    # Waits here until a reviewer approves (Settings > Environments > production).
+    environment: production
+    concurrency:
+      group: terraform-production
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./.github/actions/terraform
+        with:
+          stack: production
+          role-to-assume: ${{ vars.AWS_PRODUCTION_ROLE_ARN }}
+      - name: terraform plan
+        run: terraform -chdir=infra/live/production plan -lock-timeout=10m -out=tfplan
+      - name: terraform apply
+        run: terraform -chdir=infra/live/production apply -lock-timeout=10m tfplan
+      - name: Write job summary
+        run: echo "Production is at $(terraform -chdir=infra/live/production output -raw url)" >> "$GITHUB_STEP_SUMMARY"
