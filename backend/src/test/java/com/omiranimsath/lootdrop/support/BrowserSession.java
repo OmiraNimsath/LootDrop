@@ -24,6 +24,7 @@ public final class BrowserSession {
 
     private final RestTestClient client;
     private final Map<String, String> cookies = new LinkedHashMap<>();
+    private final Map<String, String> headers = new LinkedHashMap<>();
 
     public BrowserSession(RestTestClient client) {
         this.client = client;
@@ -43,6 +44,12 @@ public final class BrowserSession {
                 .expectStatus().isCreated();
         browser.signIn(email, password).expectStatus().isNoContent();
         return browser;
+    }
+
+    /** Sends this header with every request from now on, as a proxy in front of the API would. */
+    public BrowserSession withHeader(String name, String value) {
+        headers.put(name, value);
+        return this;
     }
 
     public ResponseSpec signIn(String email, String password) {
@@ -81,6 +88,7 @@ public final class BrowserSession {
 
     private ResponseSpec send(RequestHeadersSpec<?> request) {
         cookies.forEach(request::cookie);
+        headers.forEach(request::header);
         String csrfToken = cookies.get(CSRF_COOKIE);
         if (csrfToken != null) {
             request.header(CSRF_HEADER, csrfToken);

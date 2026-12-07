@@ -126,6 +126,9 @@ lootdrop:
       max-failures-per-email: 5
       max-failures-per-ip: 20
       window: 15m
+  edge:
+    # Locally the browser reaches the API directly. Behind CloudFront both change (application-aws.yml).
+    secure-cookies: false
   games:
     # Sri Lanka: Steam shows prices there in USD.
     default-country: LK
