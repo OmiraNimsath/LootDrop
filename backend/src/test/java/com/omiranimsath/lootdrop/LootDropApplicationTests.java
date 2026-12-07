@@ -1,6 +1,9 @@
 package com.omiranimsath.lootdrop;
 
+import static org.assertj.core.api.Assertions.assertThat;
+
 import com.omiranimsath.lootdrop.support.PostgresTestConfiguration;
+import com.omiranimsath.lootdrop.web.RequestIdFilter;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.resttestclient.autoconfigure.AutoConfigureRestTestClient;
@@ -50,4 +53,18 @@ class LootDropApplicationTests {
                 .exchange()
                 .expectStatus().isOk();
     }
+
+    @Test
+    void everyResponseCarriesARequestIdForFindingItsLogs() {
+        client.get().uri("/actuator/health").exchange()
+                .expectHeader().value(RequestIdFilter.HEADER, id -> assertThat(id).hasSize(36)); // a new UUID
+
+        // An ID from a proxy in front is kept, so its logs and ours share one ID...
+        client.get().uri("/actuator/health").header(RequestIdFilter.HEADER, "Root-1-abc.def_42").exchange()
+                .expectHeader().valueEquals(RequestIdFilter.HEADER, "Root-1-abc.def_42");
+        // ...but not arbitrary text, which would end up in the logs.
+        client.get().uri("/actuator/health").header(RequestIdFilter.HEADER, "x\" injected=1").exchange()
+                .expectHeader().value(RequestIdFilter.HEADER, id -> assertThat(id).hasSize(36));
+    }
+
 }
