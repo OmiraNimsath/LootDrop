@@ -38,17 +38,18 @@ import org.springframework.web.servlet.HandlerExceptionResolver;
  * </ul>
  */
 @Configuration(proxyBeanMethods = false)
-@EnableConfigurationProperties(LoginRateLimitProperties.class)
+@EnableConfigurationProperties({LoginRateLimitProperties.class, EdgeProperties.class})
 public class SecurityConfig {
 
     static final String LOGIN_URL = "/auth/login";
     static final String EMAIL_PARAMETER = "email";
 
     @Bean
-    SecurityFilterChain apiSecurity(HttpSecurity http, LoginAttemptLimiter loginLimiter,
+    SecurityFilterChain apiSecurity(HttpSecurity http, LoginAttemptLimiter loginLimiter, EdgeProperties edge,
             @Qualifier("handlerExceptionResolver") HandlerExceptionResolver exceptionResolver) {
         SecurityProblemHandler problems = new SecurityProblemHandler(exceptionResolver);
         RequestMatcher loginRequest = PathPatternRequestMatcher.withDefaults().matcher(HttpMethod.POST, LOGIN_URL);
+        ClientAddress clientAddress = new ClientAddress(edge);
         http
                 .authorizeHttpRequests(requests -> requests
                         .requestMatchers(HttpMethod.POST, "/auth/register").permitAll()
@@ -57,13 +58,15 @@ public class SecurityConfig {
                         // ...and this week's Epic free games.
                         .requestMatchers(HttpMethod.GET, "/epic/free-games").permitAll()
                         .requestMatchers("/actuator/health/**", "/actuator/info").permitAll()
+                        // The API's OpenAPI description and the Swagger UI page that reads it.
+                        .requestMatchers(HttpMethod.GET, "/v3/api-docs/**", "/swagger-ui/**", "/swagger-ui.html").permitAll()
                         .anyRequest().authenticated())
                 // spa(): the token cookie is readable by JavaScript, and the token is accepted from the header.
                 // The cookie's path is "/" rather than the default "/api": the pages are served from "/",
                 // and JavaScript there can only read cookies whose path covers the page.
-                .csrf(csrf -> csrf.spa().csrfTokenRepository(csrfTokens()))
+                .csrf(csrf -> csrf.spa().csrfTokenRepository(csrfTokens(edge.secureCookies())))
                 .addFilterAfter(new CsrfCookieFilter(), BasicAuthenticationFilter.class)
-                .addFilterBefore(new LoginRateLimitFilter(loginRequest, loginLimiter, exceptionResolver),
+                .addFilterBefore(new LoginRateLimitFilter(loginRequest, loginLimiter, clientAddress, exceptionResolver),
                         UsernamePasswordAuthenticationFilter.class)
                 // Spring's own form sign-in: POST email and password as form fields to /auth/login.
                 // It also gives the session a new ID on sign-in, so an ID planted before sign-in
@@ -77,7 +80,7 @@ public class SecurityConfig {
                             response.setStatus(HttpServletResponse.SC_NO_CONTENT);
                         })
                         .failureHandler((request, response, exception) -> {
-                            loginLimiter.recordFailure(request.getParameter(EMAIL_PARAMETER), request.getRemoteAddr());
+                            loginLimiter.recordFailure(request.getParameter(EMAIL_PARAMETER), clientAddress.of(request));
                             problems.onAuthenticationFailure(request, response, exception);
                         })
                         .permitAll())
@@ -93,9 +96,14 @@ public class SecurityConfig {
         return http.build();
     }
 
-    private static CookieCsrfTokenRepository csrfTokens() {
+    private static CookieCsrfTokenRepository csrfTokens(boolean secure) {
         CookieCsrfTokenRepository tokens = CookieCsrfTokenRepository.withHttpOnlyFalse();
-        tokens.setCookieCustomizer(cookie -> cookie.path("/"));
+        tokens.setCookieCustomizer(cookie -> {
+            cookie.path("/");
+            if (secure) {
+                cookie.secure(true); // otherwise Secure follows request.isSecure()
+            }
+        });
         return tokens;
     }
 

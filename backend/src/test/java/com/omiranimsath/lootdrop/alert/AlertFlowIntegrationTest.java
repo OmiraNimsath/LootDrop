@@ -34,6 +34,8 @@ import java.util.Objects;
 import java.util.stream.StreamSupport;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.RegisterExtension;
+import io.micrometer.core.instrument.Counter;
+import io.micrometer.core.instrument.MeterRegistry;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -108,6 +110,15 @@ class AlertFlowIntegrationTest {
     @Qualifier("mailpit")
     private GenericContainer<?> mailpit;
 
+    @Autowired
+    private MeterRegistry meters;
+
+    /** The CloudWatch metric lootdrop.alerts.sent or .failed for one channel. */
+    private double alerts(String outcome, String channel) {
+        Counter found = meters.find("lootdrop.alerts." + outcome).tag("channel", channel).counter();
+        return found == null ? 0 : found.count();
+    }
+
     /** A user with email alerts on or off and a Discord webhook, watching a game at full price. */
     private Watch watch(String email, boolean emailAlerts, String webhookPath, String appId) {
         long userId = Objects.requireNonNull(accounts.register(email, "correct horse battery", "Tester").getId());
@@ -164,11 +175,15 @@ class AlertFlowIntegrationTest {
         String path = "/api/webhooks/1001/ann-token";
         discord.stubFor(post(urlPathEqualTo(path)).willReturn(aResponse().withStatus(204)));
         Watch watch = watch("alert-ann@example.com", true, path, "1245620");
+        double emailsBefore = alerts("sent", "EMAIL");
+        double postsBefore = alerts("sent", "DISCORD");
 
         // A sale starts: one email and one Discord post.
         check(watch, "1245620", HALF_PRICE);
         await().atMost(WAIT).until(() -> notifications(watch).equals(List.of("EMAIL SENT 1", "DISCORD SENT 1")));
         assertThat(emailsTo("alert-ann@example.com")).containsExactly("Game 1245620 is 50% off");
+        assertThat(alerts("sent", "EMAIL")).isGreaterThan(emailsBefore);
+        assertThat(alerts("sent", "DISCORD")).isGreaterThan(postsBefore);
         assertThat(discordPosts(path)).isEqualTo(1);
         // The game page lists this watch's alerts: this one, once, and none for a watch of nobody's.
         assertThat(feed.feed(watch.getUserId(), watch.getId(), 0, 10).getContent())
@@ -197,6 +212,7 @@ class AlertFlowIntegrationTest {
         String path = "/api/webhooks/1002/bob-token";
         discord.stubFor(post(urlPathEqualTo(path)).willReturn(aResponse().withStatus(404)));
         Watch watch = watch("alert-bob@example.com", false, path, "1174180");
+        double failedBefore = alerts("failed", "DISCORD");
 
         check(watch, "1174180", HALF_PRICE);
 
@@ -204,6 +220,7 @@ class AlertFlowIntegrationTest {
         String error = jdbc.sql("SELECT last_error FROM notification WHERE watch_id = ?")
                 .param(watch.getId()).query(String.class).single();
         assertThat(error).contains("404");
+        assertThat(alerts("failed", "DISCORD")).isGreaterThan(failedBefore);
         assertThat(discordPosts(path)).isEqualTo(1);
     }
 

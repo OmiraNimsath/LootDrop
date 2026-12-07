@@ -19,6 +19,7 @@ import com.omiranimsath.lootdrop.support.Fixtures;
 import java.time.Duration;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.RegisterExtension;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import org.springframework.web.client.RestClient;
 
 /**
@@ -35,7 +36,7 @@ class SteamResilienceTest {
     private static final String ELDEN_RING = Fixtures.read("steam/appdetails-1245620-paid.json");
 
     private static SteamStoreClient client(TestSteamProperties settings) {
-        return new SteamStoreClient(RestClient.builder(), settings.build());
+        return new SteamStoreClient(RestClient.builder(), settings.build(), new SimpleMeterRegistry());
     }
 
     /** The first request gets {@code firstResponse}; every later one gets the real fixture. */

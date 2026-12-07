@@ -61,7 +61,8 @@ jobs:
           java-version: '25'
           cache: maven # caches ~/.m2/repository, keyed on the pom.xml hash
 
-      - name: Build and test
+      - name: Build, test and check coverage
+        # verify also fails if the domain and service code is less than 80% covered (JaCoCo, see pom.xml).
         run: ./mvnw --batch-mode --no-transfer-progress verify
 
       - name: Upload test reports
@@ -73,11 +74,21 @@ jobs:
           retention-days: 14
           if-no-files-found: ignore
 
+      - name: Upload coverage report
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: backend-coverage-report # open index.html to see which lines the tests run
+          path: backend/target/site/jacoco/
+          retention-days: 14
+          if-no-files-found: ignore
+
       - name: Write job summary
         if: always()
         run: |
           shopt -s nullglob # an unmatched pattern expands to nothing instead of itself
           bash ../.github/scripts/junit-summary.sh "Backend tests" target/surefire-reports/TEST-*.xml
+          bash ../.github/scripts/coverage-summary.sh target/site/jacoco/jacoco.csv
 
   frontend:
     name: Frontend (lint, type check, test, build)

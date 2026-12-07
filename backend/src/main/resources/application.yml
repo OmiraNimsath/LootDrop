@@ -50,6 +50,13 @@ server:
         # A second defence against CSRF, alongside the token.
         same-site: lax
 
+springdoc:
+  swagger-ui:
+    # "Try it out" on /api/swagger-ui.html copies the XSRF-TOKEN cookie into the X-XSRF-TOKEN
+    # header, as the frontend does, so changes work there too once signed in.
+    csrf:
+      enabled: true
+
 management:
   endpoints:
     web:
@@ -126,6 +133,13 @@ lootdrop:
       max-failures-per-email: 5
       max-failures-per-ip: 20
       window: 15m
+  edge:
+    # Locally the browser reaches the API directly. Behind CloudFront both change (application-aws.yml).
+    secure-cookies: false
+  metrics:
+    cloudwatch:
+      # Locally metrics are only counted in memory; on AWS they go to CloudWatch every minute.
+      enabled: false
   games:
     # Sri Lanka: Steam shows prices there in USD.
     default-country: LK

@@ -5,6 +5,7 @@ import java.util.List;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.slf4j.MDC;
 import org.springframework.context.SmartLifecycle;
 import software.amazon.awssdk.services.sqs.model.Message;
 import software.amazon.awssdk.services.sqs.model.MessageSystemAttributeName;
@@ -81,6 +82,10 @@ public class QueueListener implements SmartLifecycle {
     }
 
     private void process(Message message) {
+        // Every log line written while handling this message carries its ID and queue (in the
+        // JSON logs on AWS), so one message's story can be followed across retries.
+        MDC.put("messageId", message.messageId());
+        MDC.put("queue", queue.name());
         try {
             handler.handle(message.body());
             queue.delete(message);
@@ -93,6 +98,9 @@ public class QueueListener implements SmartLifecycle {
             } catch (RuntimeException ignored) {
                 // The queue's own visibility timeout brings it back anyway.
             }
+        } finally {
+            MDC.remove("messageId");
+            MDC.remove("queue");
         }
     }
 

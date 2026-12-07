@@ -22,6 +22,8 @@
         <resilience4j.version>2.4.0</resilience4j.version>
         <aws-sdk.version>2.60.0</aws-sdk.version>
         <shedlock.version>7.12.0</shedlock.version>
+        <springdoc.version>3.2.1</springdoc.version>
+        <jacoco.version>0.8.16</jacoco.version>
     </properties>
 
     <dependencyManagement>
@@ -168,6 +170,34 @@
             <artifactId>shedlock-provider-jdbc-template</artifactId>
             <version>${shedlock.version}</version>
         </dependency>
+        <dependency>
+            <!-- Sends LootDrop's own metrics (checks, failures, alerts, Steam latency) to Amazon
+                 CloudWatch every minute, when lootdrop.metrics.cloudwatch.enabled is true.
+                 Version managed by Spring Boot, through Micrometer's BOM. -->
+            <groupId>io.micrometer</groupId>
+            <artifactId>micrometer-registry-cloudwatch2</artifactId>
+            <exclusions>
+                <exclusion>
+                    <!-- Brings Apache HttpClient 5, which Spring Boot would then pick for every
+                         auto-configured HTTP client in place of the JDK's (in tests, it retries 429s
+                         after Retry-After and keeps its own cookies). The registry only needs Netty. -->
+                    <groupId>software.amazon.awssdk</groupId>
+                    <artifactId>apache5-client</artifactId>
+                </exclusion>
+            </exclusions>
+        </dependency>
+        <dependency>
+            <!-- The CloudWatch registry sends through the SDK's asynchronous client, which needs this
+                 HTTP client. The SQS and SES clients are synchronous and keep the JDK-based one. -->
+            <groupId>software.amazon.awssdk</groupId>
+            <artifactId>netty-nio-client</artifactId>
+        </dependency>
+        <dependency>
+            <!-- OpenAPI description of the API at /api/v3/api-docs, readable at /api/swagger-ui.html. -->
+            <groupId>org.springdoc</groupId>
+            <artifactId>springdoc-openapi-starter-webmvc-ui</artifactId>
+            <version>${springdoc.version}</version>
+        </dependency>
 
         <dependency>
             <groupId>org.springframework.boot</groupId>
@@ -230,6 +260,64 @@
                         <goals>
                             <goal>build-info</goal>
                         </goals>
+                    </execution>
+                </executions>
+            </plugin>
+            <plugin>
+                <!-- Measures which code the tests run, writes a report to target/site/jacoco, and
+                     fails the build if the business logic is covered less than the agreed minimum. -->
+                <groupId>org.jacoco</groupId>
+                <artifactId>jacoco-maven-plugin</artifactId>
+                <version>${jacoco.version}</version>
+                <executions>
+                    <execution>
+                        <id>prepare-agent</id>
+                        <goals>
+                            <goal>prepare-agent</goal>
+                        </goals>
+                    </execution>
+                    <execution>
+                        <id>report</id>
+                        <phase>verify</phase>
+                        <goals>
+                            <goal>report</goal>
+                        </goals>
+                    </execution>
+                    <execution>
+                        <id>check</id>
+                        <phase>verify</phase>
+                        <goals>
+                            <goal>check</goal>
+                        </goals>
+                        <configuration>
+                            <rules>
+                                <rule>
+                                    <!-- The domain and service code: each of these packages on its own must have
+                                         at least 80% of its lines run by tests. Controllers, configuration and the
+                                         AWS and queue glue are tested as well, mostly end to end, but aren't held
+                                         to the number. -->
+                                    <element>PACKAGE</element>
+                                    <includes>
+                                        <include>com.omiranimsath.lootdrop.account</include>
+                                        <include>com.omiranimsath.lootdrop.alert</include>
+                                        <include>com.omiranimsath.lootdrop.check</include>
+                                        <include>com.omiranimsath.lootdrop.epic</include>
+                                        <include>com.omiranimsath.lootdrop.game</include>
+                                        <include>com.omiranimsath.lootdrop.price</include>
+                                        <include>com.omiranimsath.lootdrop.store</include>
+                                        <include>com.omiranimsath.lootdrop.store.steam</include>
+                                        <include>com.omiranimsath.lootdrop.watch</include>
+                                    </includes>
+                                    <limits>
+                                        <limit>
+                                            <counter>LINE</counter>
+                                            <value>COVEREDRATIO</value>
+                                            <minimum>0.80</minimum>
+                                        </limit>
+                                    </limits>
+                                </rule>
+                            </rules>
+                        </configuration>
                     </execution>
                 </executions>
             </plugin>
