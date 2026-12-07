@@ -1,0 +1,27 @@
+name: Dependency review
+
+# On every pull request, compares the dependencies before and after it (Maven, npm, GitHub
+# Actions) and fails if the pull request adds a dependency, or a version of one, with a known
+# vulnerability rated high or critical. Dependabot keeps what is already there up to date; this
+# stops new problems coming in.
+
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  review:
+    name: Review new dependencies
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      pull-requests: write # to comment on the pull request when it fails
+    steps:
+      - name: Review the dependency changes
+        uses: actions/dependency-review-action@bbc44d14a204704ccc493733616cd1e93a0321ec # v5.0.1
+        with:
+          fail-on-severity: high
+          comment-summary-in-pr: on-failure

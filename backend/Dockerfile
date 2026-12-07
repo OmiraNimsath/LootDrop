@@ -1,7 +1,11 @@
 # syntax=docker/dockerfile:1
 
+# Both base images are pinned by digest as well as tag, so a build uses exactly the image it was
+# tested with. Dependabot opens a pull request when the tag points to a newer image (a JDK patch
+# or an operating system security fix).
+
 # ---------- Build stage: compile and package the Spring Boot jar ----------
-FROM eclipse-temurin:25-jdk AS build
+FROM eclipse-temurin:25-jdk@sha256:eb239215d8ac266fa3bee3a79b24274dcfb53ce7e762d24d2147685435b1aaec AS build
 WORKDIR /workspace
 
 # Copy only the build definition first. Docker caches each step as a layer, so the
@@ -18,7 +22,7 @@ RUN ./mvnw --batch-mode --no-transfer-progress package -DskipTests \
     && java -Djarmode=tools -jar application.jar extract --layers --destination extracted
 
 # ---------- Runtime stage: JRE only, running as a non-root user ----------
-FROM eclipse-temurin:25-jre
+FROM eclipse-temurin:25-jre@sha256:9d77fb5aea608a432ba5d27f56955e785b8f7f2f646672f702d1c662d4de556c
 WORKDIR /app
 
 RUN groupadd --system app && useradd --system --gid app --no-create-home app
