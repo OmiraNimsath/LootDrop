@@ -1,0 +1,54 @@
+name: Terraform checks
+
+# The checks that need no AWS access: formatting, validation and tflint for every stack. A
+# reusable workflow, so CI (on every pull request) and the Infrastructure workflow (before it
+# plans) run exactly the same checks.
+
+on:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    name: Format, validate and lint
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Install Terraform
+        uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1
+        with:
+          terraform_version: 1.15.8
+          terraform_wrapper: false
+
+      - name: terraform fmt
+        run: terraform fmt -check -recursive -diff infra
+
+      - name: terraform validate
+        env:
+          TF_PLUGIN_CACHE_DIR: ${{ runner.temp }}/terraform-plugin-cache # one download for all four stacks
+        run: |
+          mkdir -p "$TF_PLUGIN_CACHE_DIR"
+          for stack in bootstrap live/shared live/staging live/production; do
+            echo "::group::$stack"
+            # -backend=false: validating needs no state, so no AWS access.
+            terraform -chdir="infra/$stack" init -backend=false -input=false
+            terraform -chdir="infra/$stack" validate
+            echo "::endgroup::"
+          done
+
+      - name: Install tflint
+        uses: terraform-linters/setup-tflint@6ffdbaa3be476b3431f7275c26966ef32ff60337 # v6.3.2
+        with:
+          tflint_version: v0.66.0
+
+      - name: tflint
+        working-directory: infra
+        env:
+          GITHUB_TOKEN: ${{ github.token }} # the AWS plugin is downloaded from GitHub
+        run: |
+          tflint --init --config "$PWD/.tflint.hcl"
+          tflint --recursive --config "$PWD/.tflint.hcl" --format compact
