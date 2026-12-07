@@ -6,6 +6,8 @@ import com.omiranimsath.lootdrop.store.GameStoreClient;
 import com.omiranimsath.lootdrop.store.GameStoreUnavailableException;
 import com.omiranimsath.lootdrop.store.PriceLookup;
 import com.omiranimsath.lootdrop.store.Store;
+import io.micrometer.core.instrument.Counter;
+import io.micrometer.core.instrument.MeterRegistry;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.EnumMap;
@@ -31,11 +33,20 @@ public class PriceCheckWorker implements MessageHandler {
     private final PriceCheckRecorder recorder;
     private final Map<Store, GameStoreClient> stores = new EnumMap<>(Store.class);
     private final JsonMapper json;
+    private final Counter checks;
+    private final Counter failures;
 
-    public PriceCheckWorker(PriceCheckRecorder recorder, List<GameStoreClient> stores, JsonMapper json) {
+    public PriceCheckWorker(PriceCheckRecorder recorder, List<GameStoreClient> stores, JsonMapper json, MeterRegistry meters) {
         this.recorder = recorder;
         stores.forEach(store -> this.stores.put(store.store(), store));
         this.json = json;
+        // The CloudWatch alarm for a high failure rate divides the second by the first.
+        this.checks = Counter.builder("lootdrop.checks")
+                .description("Price checks of one game, whether or not the store answered")
+                .register(meters);
+        this.failures = Counter.builder("lootdrop.check.failures")
+                .description("Price checks that failed because the store could not be reached")
+                .register(meters);
     }
 
     @Override
@@ -58,11 +69,14 @@ public class PriceCheckWorker implements MessageHandler {
             // Not rethrown: the trackers retry on their own schedule, with a growing delay.
             log.warn("{} unavailable; {} price checks in {} will be retried", store.store(), trackers.size(), countryCode, e);
             trackers.forEach(tracker -> recorder.recordFailure(tracker.trackerId(), now));
+            checks.increment(trackers.size());
+            failures.increment(trackers.size());
             return;
         }
         for (TrackerToCheck tracker : trackers) {
             recorder.recordResult(tracker.trackerId(), prices.getOrDefault(tracker.storeGameId(), new PriceLookup.NotFound()), now);
         }
+        checks.increment(trackers.size());
         refreshStaleDetails(store, trackers, countryCode, now);
     }
 

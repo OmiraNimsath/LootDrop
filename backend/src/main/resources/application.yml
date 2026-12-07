@@ -129,6 +129,10 @@ lootdrop:
   edge:
     # Locally the browser reaches the API directly. Behind CloudFront both change (application-aws.yml).
     secure-cookies: false
+  metrics:
+    cloudwatch:
+      # Locally metrics are only counted in memory; on AWS they go to CloudWatch every minute.
+      enabled: false
   games:
     # Sri Lanka: Steam shows prices there in USD.
     default-country: LK

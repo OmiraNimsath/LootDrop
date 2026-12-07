@@ -31,6 +31,8 @@ import org.junit.jupiter.api.Order;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestMethodOrder;
 import org.junit.jupiter.api.extension.RegisterExtension;
+import io.micrometer.core.instrument.Counter;
+import io.micrometer.core.instrument.MeterRegistry;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -96,6 +98,14 @@ class PriceCheckFlowIntegrationTest {
     @Autowired
     private JdbcClient jdbc;
 
+    @Autowired
+    private MeterRegistry meters;
+
+    private double count(String counter) {
+        Counter found = meters.find(counter).counter();
+        return found == null ? 0 : found.count();
+    }
+
     private Watch watch(String email, String appId) {
         long userId = Objects.requireNonNull(accounts.register(email, "correct horse battery", "Tester").getId());
         GameDetails game = new GameDetails(Store.STEAM, appId, "Game " + appId, "game", null,
@@ -131,6 +141,7 @@ class PriceCheckFlowIntegrationTest {
     @Order(1)
     void aDueTrackerIsCheckedThroughTheQueueAndAPriceChangeIsRecorded() {
         Watch watch = watch("pc-ann@example.com", "1245620");
+        double checksBefore = count("lootdrop.checks");
         makeDue(watch);
         steamPrices("1245620", """
                 { "currency": "USD", "initial": 5999, "final": 2999, "discount_percent": 50, "final_formatted": "$29.99" }""");
@@ -140,6 +151,9 @@ class PriceCheckFlowIntegrationTest {
         await().atMost(WAIT).until(() -> snapshots(watch) == 2);
         assertThat(tracker(watch, "last_final_minor", Long.class)).isEqualTo(2999);
         assertThat(tracker(watch, "consecutive_failures", Integer.class)).isZero();
+        // Counted for the CloudWatch metrics and alarms.
+        await().atMost(WAIT).until(() -> count("lootdrop.checks") > checksBefore);
+        assertThat(meters.get("lootdrop.steam.requests").timer().count()).isPositive();
         // ShedLock recorded the run in UTC clock time from the database, whatever the JVM's time zone.
         // (With timestamptz columns this was off by the zone's offset, 5.5 hours in Sri Lanka.)
         // Compared with the JVM's clock, not in SQL: a query would run in the same session time zone
@@ -195,6 +209,7 @@ class PriceCheckFlowIntegrationTest {
     @Order(5) // last: the failed calls count towards the Steam circuit breaker
     void aStoreOutageSchedulesARetryWithAGrowingDelay() {
         Watch watch = watch("pc-dee@example.com", "570");
+        double failuresBefore = count("lootdrop.check.failures");
         makeDue(watch);
         steam.stubFor(get(urlPathEqualTo("/api/appdetails")).withQueryParam("appids", equalTo("570"))
                 .willReturn(serviceUnavailable()));
@@ -206,5 +221,7 @@ class PriceCheckFlowIntegrationTest {
         Instant next = tracker(watch, "next_check_at", OffsetDateTime.class).toInstant();
         assertThat(next).isBetween(Instant.now().plus(Duration.ofMinutes(14)), Instant.now().plus(Duration.ofMinutes(16)));
         assertThat(snapshots(watch)).isEqualTo(1);
+        // The CloudWatch alarm for a high failure rate reads this.
+        await().atMost(WAIT).until(() -> count("lootdrop.check.failures") > failuresBefore);
     }
 }

@@ -6,6 +6,8 @@ import com.omiranimsath.lootdrop.store.GameStoreUnavailableException;
 import com.omiranimsath.lootdrop.store.PriceLookup;
 import com.omiranimsath.lootdrop.store.SearchHit;
 import com.omiranimsath.lootdrop.store.Store;
+import io.micrometer.core.instrument.MeterRegistry;
+import io.micrometer.core.instrument.Timer;
 import java.net.URI;
 import java.util.Collection;
 import java.util.LinkedHashMap;
@@ -51,8 +53,9 @@ public class SteamStoreClient implements GameStoreClient {
     private final RestClient http;
     private final SteamCallGuard guard;
     private final int priceBatchSize;
+    private final Timer requests;
 
-    public SteamStoreClient(RestClient.Builder restClientBuilder, SteamProperties properties) {
+    public SteamStoreClient(RestClient.Builder restClientBuilder, SteamProperties properties, MeterRegistry meters) {
         HttpClientSettings settings = HttpClientSettings.defaults()
                 .withTimeouts(properties.connectTimeout(), properties.readTimeout())
                 .withRedirects(HttpRedirects.DONT_FOLLOW);
@@ -64,6 +67,9 @@ public class SteamStoreClient implements GameStoreClient {
                 .build();
         this.guard = new SteamCallGuard(properties);
         this.priceBatchSize = properties.priceBatchSize();
+        this.requests = Timer.builder("lootdrop.steam.requests")
+                .description("How long Steam took to answer one request, retries counted separately")
+                .register(meters);
     }
 
     @Override
@@ -124,7 +130,8 @@ public class SteamStoreClient implements GameStoreClient {
 
     /** Sends one GET through the rate limiter, circuit breaker and retry (see {@link SteamCallGuard}). */
     private JsonNode getJson(Function<UriBuilder, URI> uri) {
-        return guard.call(() -> sendGet(uri));
+        // Timed inside the guard: the time Steam took, not the time spent waiting for the rate limiter.
+        return guard.call(() -> requests.record(() -> sendGet(uri)));
     }
 
     /** One HTTP attempt. Failures say whether a retry could help. */

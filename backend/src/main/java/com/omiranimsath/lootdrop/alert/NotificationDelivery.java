@@ -3,6 +3,8 @@ package com.omiranimsath.lootdrop.alert;
 import com.omiranimsath.lootdrop.account.AccountService;
 import com.omiranimsath.lootdrop.account.AppUser;
 import com.omiranimsath.lootdrop.account.AppUserRepository;
+import io.micrometer.core.instrument.Counter;
+import io.micrometer.core.instrument.MeterRegistry;
 import java.time.Instant;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -25,10 +27,11 @@ public class NotificationDelivery {
     private final DiscordNotifier discord;
     private final NotificationProperties properties;
     private final JsonMapper json;
+    private final MeterRegistry meters;
 
     public NotificationDelivery(NotificationRepository notifications, AppUserRepository users, AccountService accounts,
             AlertMessages messages, EmailNotifier email, DiscordNotifier discord, NotificationProperties properties,
-            JsonMapper json) {
+            JsonMapper json, MeterRegistry meters) {
         this.notifications = notifications;
         this.users = users;
         this.accounts = accounts;
@@ -37,6 +40,7 @@ public class NotificationDelivery {
         this.discord = discord;
         this.properties = properties;
         this.json = json;
+        this.meters = meters;
     }
 
     /**
@@ -59,13 +63,26 @@ public class NotificationDelivery {
         try {
             send(notification);
             notification.markSent(now);
+            count("lootdrop.alerts.sent", "Alerts delivered, by channel", notification);
             return true;
         } catch (DeliveryException e) {
             boolean retry = notification.recordFailure(e.getMessage(), e.isPermanent(), properties.maxAttempts());
             log.warn("Notification {} ({} by {}) failed, attempt {}: {}{}", notification.getId(), notification.getType(),
                     notification.getChannel(), notification.getAttempts(), e.getMessage(), retry ? "" : "; giving up");
+            if (!retry) {
+                count("lootdrop.alerts.failed", "Alerts given up on after failing, by channel", notification);
+            }
             return !retry;
         }
+    }
+
+    /** The registry returns the same counter for the same name and channel, so this is cheap. */
+    private void count(String name, String description, Notification notification) {
+        Counter.builder(name)
+                .description(description)
+                .tag("channel", notification.getChannel().name())
+                .register(meters)
+                .increment();
     }
 
     private void send(Notification notification) {

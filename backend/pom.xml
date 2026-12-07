@@ -168,6 +168,28 @@
             <artifactId>shedlock-provider-jdbc-template</artifactId>
             <version>${shedlock.version}</version>
         </dependency>
+        <dependency>
+            <!-- Sends LootDrop's own metrics (checks, failures, alerts, Steam latency) to Amazon
+                 CloudWatch every minute, when lootdrop.metrics.cloudwatch.enabled is true.
+                 Version managed by Spring Boot, through Micrometer's BOM. -->
+            <groupId>io.micrometer</groupId>
+            <artifactId>micrometer-registry-cloudwatch2</artifactId>
+            <exclusions>
+                <exclusion>
+                    <!-- Brings Apache HttpClient 5, which Spring Boot would then pick for every
+                         auto-configured HTTP client in place of the JDK's (in tests, it retries 429s
+                         after Retry-After and keeps its own cookies). The registry only needs Netty. -->
+                    <groupId>software.amazon.awssdk</groupId>
+                    <artifactId>apache5-client</artifactId>
+                </exclusion>
+            </exclusions>
+        </dependency>
+        <dependency>
+            <!-- The CloudWatch registry sends through the SDK's asynchronous client, which needs this
+                 HTTP client. The SQS and SES clients are synchronous and keep the JDK-based one. -->
+            <groupId>software.amazon.awssdk</groupId>
+            <artifactId>netty-nio-client</artifactId>
+        </dependency>
 
         <dependency>
             <groupId>org.springframework.boot</groupId>

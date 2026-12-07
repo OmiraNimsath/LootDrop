@@ -26,6 +26,7 @@ import java.util.Map;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.RegisterExtension;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import org.springframework.web.client.RestClient;
 
 /**
@@ -47,7 +48,7 @@ class SteamStoreClientTest {
     private static SteamStoreClient client(int batchSize) {
         // No retries here, so each failure test sees exactly one request. SteamResilienceTest covers retries.
         var properties = TestSteamProperties.forUrl(steam.baseUrl()).batchSize(batchSize).build();
-        return new SteamStoreClient(RestClient.builder(), properties);
+        return new SteamStoreClient(RestClient.builder(), properties, new SimpleMeterRegistry());
     }
 
     private static void stubAppDetails(String appId, String fixture) {

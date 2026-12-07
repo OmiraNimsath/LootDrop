@@ -9,6 +9,7 @@ import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfSystemProperty;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import org.springframework.web.client.RestClient;
 
 /**
@@ -30,7 +31,7 @@ class SteamLiveContractTest {
             "LootDrop/0.1 (+https://github.com/lootdrop-org/LootDrop)",
             new SteamProperties.RateLimitSettings(Duration.ofSeconds(2), Duration.ofSeconds(30)),
             new SteamProperties.RetrySettings(3, Duration.ofSeconds(1)),
-            new SteamProperties.CircuitBreakerSettings(50, Duration.ofSeconds(60))));
+            new SteamProperties.CircuitBreakerSettings(50, Duration.ofSeconds(60))), new SimpleMeterRegistry());
 
     @Test
     void paidGameHasUsdPriceInSriLanka() {
