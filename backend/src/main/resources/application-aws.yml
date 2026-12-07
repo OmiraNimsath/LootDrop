@@ -1,0 +1,40 @@
+# Everything that changes when LootDrop runs on AWS, where ECS runs it behind CloudFront and a
+# load balancer. Each ECS task turns this profile on next to its role: "api", "worker" or
+# "migrate". Values that differ between staging and production (the database, queue names,
+# URLs, the sender address) come from environment variables that Terraform sets on each task.
+#
+# LOOTDROP_ENVIRONMENT (staging or production) is required: without it the app refuses to start,
+# rather than mixing one environment's metrics or logs into the other's.
+
+logging:
+  structured:
+    format:
+      # One JSON object per line, with Elastic Common Schema field names. CloudWatch Logs Insights
+      # can then filter on any field, such as requestId (see RequestIdFilter), messageId (see
+      # QueueListener) or log.level.
+      console: ecs
+    ecs:
+      service:
+        name: lootdrop
+        environment: ${LOOTDROP_ENVIRONMENT}
+
+server:
+  servlet:
+    session:
+      cookie:
+        # The browser sends the session cookie only over HTTPS. See EdgeProperties.secureCookies.
+        secure: true
+
+lootdrop:
+  edge:
+    # CloudFront puts the visitor's own address in this header. The load balancer only accepts
+    # requests from CloudFront, so nobody else can set it.
+    client-address-header: CloudFront-Viewer-Address
+    secure-cookies: true
+  metrics:
+    cloudwatch:
+      enabled: true
+      namespace: LootDrop/${LOOTDROP_ENVIRONMENT}
+  notifications:
+    mail:
+      transport: ses
