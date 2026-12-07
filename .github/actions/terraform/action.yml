@@ -15,6 +15,12 @@ inputs:
     description: Where the infra folder is checked out, relative to the workspace.
     required: false
     default: infra
+  variables:
+    description: >
+      'false' to skip passing the stack its variables, for jobs that only read outputs
+      (terraform output needs none).
+    required: false
+    default: 'true'
 
 runs:
   using: composite
@@ -52,6 +58,7 @@ runs:
         key: terraform-providers-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles(format('{0}/live/{1}/.terraform.lock.hcl', inputs.infra-directory, inputs.stack)) }}
 
     - name: Pass the stack its variables
+      if: inputs.variables == 'true'
       shell: bash
       env:
         STACK: ${{ inputs.stack }}
