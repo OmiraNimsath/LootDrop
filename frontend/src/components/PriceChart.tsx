@@ -35,9 +35,12 @@ export default function PriceChart({ history, currency, until }: { history: Pric
   const animate = !prefersReducedMotion()
 
   return (
+    // Hidden from screen readers, which get the same prices as a table next to the chart. So the
+    // chart mustn't take keyboard focus either (Recharts makes it focusable by default): a
+    // focusable element inside aria-hidden would be announced as nothing.
     <div className="h-64 w-full sm:h-72" aria-hidden="true">
       <ResponsiveContainer width="100%" height="100%">
-        <LineChart data={rows} margin={{ top: 8, right: 8, bottom: 0, left: 0 }}>
+        <LineChart data={rows} margin={{ top: 8, right: 8, bottom: 0, left: 0 }} accessibilityLayer={false}>
           <CartesianGrid stroke={colors.line} vertical={false} />
           <XAxis
             dataKey="time"
