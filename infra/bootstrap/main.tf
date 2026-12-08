@@ -119,16 +119,18 @@ resource "aws_iam_openid_connect_provider" "github" {
   client_id_list = ["sts.amazonaws.com"]
 }
 
-# Who may assume a role: a workflow in this repository whose token's subject matches.
+# Who may assume a role: a workflow in this repository whose token's subject matches. The subject
+# is the repository (var.github_subject_prefix) followed by what the job is: a pull request, a
+# branch, or a GitHub environment.
 data "aws_iam_policy_document" "trust" {
   for_each = {
     plan = [
-      "repo:${var.github_repository}:pull_request",
-      "repo:${var.github_repository}:ref:refs/heads/develop", # the nightly drift check
+      "${var.github_subject_prefix}:pull_request",
+      "${var.github_subject_prefix}:ref:refs/heads/develop", # the nightly drift check
     ]
-    build      = ["repo:${var.github_repository}:ref:refs/heads/main"] # the deploy workflow's build job
-    staging    = ["repo:${var.github_repository}:environment:staging"]
-    production = ["repo:${var.github_repository}:environment:production"]
+    build      = ["${var.github_subject_prefix}:ref:refs/heads/main"] # the deploy workflow's build job
+    staging    = ["${var.github_subject_prefix}:environment:staging"]
+    production = ["${var.github_subject_prefix}:environment:production"]
   }
 
   statement {
