@@ -67,6 +67,13 @@ class SecretEncryptorTest {
         assertThatIllegalStateException().isThrownBy(() -> encryptor.decrypt(WEBHOOK, CONTEXT));
     }
 
+    @Test
+    void aTruncatedValueIsRejectedLikeAnyOtherBadValue() {
+        // "v1:" with 5 bytes: shorter than the nonce and the authentication tag together.
+        assertThatIllegalStateException().isThrownBy(() -> encryptor.decrypt("v1:c2hvcnQ=", CONTEXT))
+                .withMessage("Encrypted value is too short");
+    }
+
     @ParameterizedTest
     @ValueSource(strings = {"", "  ", "not base64!", "c2hvcnQ=" /* "short": 5 bytes */})
     void aMissingOrWrongSizeKeyStopsStartupWithAHint(String key) {

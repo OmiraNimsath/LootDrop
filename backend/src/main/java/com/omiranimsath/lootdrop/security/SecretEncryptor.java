@@ -42,7 +42,7 @@ public class SecretEncryptor {
         byte[] nonce = new byte[NONCE_BYTES];
         random.nextBytes(nonce);
         byte[] ciphertext = run(Cipher.ENCRYPT_MODE, nonce, context, plaintext.getBytes(StandardCharsets.UTF_8));
-        byte[] stored = ByteBuffer.allocate(nonce.length + ciphertext.length).put(nonce).put(ciphertext).array();
+        byte[] stored = ByteBuffer.allocate(NONCE_BYTES + ciphertext.length).put(nonce).put(ciphertext).array();
         return VERSION_PREFIX + Base64.getEncoder().encodeToString(stored);
     }
 
@@ -52,6 +52,9 @@ public class SecretEncryptor {
             throw new IllegalStateException("Unknown encrypted value format");
         }
         byte[] bytes = Base64.getDecoder().decode(stored.substring(VERSION_PREFIX.length()));
+        if (bytes.length < NONCE_BYTES + TAG_BITS / 8) {
+            throw new IllegalStateException("Encrypted value is too short");
+        }
         byte[] nonce = new byte[NONCE_BYTES];
         byte[] ciphertext = new byte[bytes.length - NONCE_BYTES];
         ByteBuffer.wrap(bytes).get(nonce).get(ciphertext);
