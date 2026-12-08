@@ -110,7 +110,8 @@ In the repository's **Settings → Secrets and variables → Actions**:
 
 In **Settings → Environments**, create two environments:
 
-- `staging`: no protection rules.
+- `staging`: under **Deployment branches and tags**, choose **Selected branches and tags** and add
+  `main`. No reviewer: staging deploys by itself, but only from `main`.
 - `production`: under **Required reviewers**, add yourself. Under **Deployment branches and
   tags**, choose **Selected branches and tags** and add `main`. Every production apply and
   deploy then waits for your approval, and only `main` can deploy there.
