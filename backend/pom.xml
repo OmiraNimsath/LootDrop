@@ -1,0 +1,326 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+
+    <parent>
+        <groupId>org.springframework.boot</groupId>
+        <artifactId>spring-boot-starter-parent</artifactId>
+        <version>4.2.0</version>
+        <relativePath/> <!-- lookup parent from repository -->
+    </parent>
+
+    <groupId>com.omiranimsath</groupId>
+    <artifactId>lootdrop-backend</artifactId>
+    <version>1.0.0</version>
+    <name>lootdrop</name>
+    <description>LootDrop API and worker</description>
+
+    <properties>
+        <java.version>25</java.version>
+        <wiremock.version>3.13.2</wiremock.version>
+        <resilience4j.version>2.4.0</resilience4j.version>
+        <aws-sdk.version>2.60.0</aws-sdk.version>
+        <shedlock.version>7.12.0</shedlock.version>
+        <springdoc.version>3.2.1</springdoc.version>
+        <jacoco.version>0.8.16</jacoco.version>
+    </properties>
+
+    <dependencyManagement>
+        <dependencies>
+            <dependency>
+                <!-- Keeps all Resilience4j modules on the same version. -->
+                <groupId>io.github.resilience4j</groupId>
+                <artifactId>resilience4j-bom</artifactId>
+                <version>${resilience4j.version}</version>
+                <type>pom</type>
+                <scope>import</scope>
+            </dependency>
+            <dependency>
+                <!-- Keeps all AWS SDK modules on the same version. -->
+                <groupId>software.amazon.awssdk</groupId>
+                <artifactId>bom</artifactId>
+                <version>${aws-sdk.version}</version>
+                <type>pom</type>
+                <scope>import</scope>
+            </dependency>
+        </dependencies>
+    </dependencyManagement>
+
+    <dependencies>
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-webmvc</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-actuator</artifactId>
+        </dependency>
+        <dependency>
+            <!-- RestClient.Builder pre-configured with JSON support and HTTP client metrics. -->
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-restclient</artifactId>
+        </dependency>
+        <dependency>
+            <!-- Bean Validation (@NotBlank, @Size, ...) for request bodies and parameters. -->
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-validation</artifactId>
+        </dependency>
+        <dependency>
+            <!-- Sign-in with session cookies, password hashing and CSRF protection. -->
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-security</artifactId>
+        </dependency>
+        <dependency>
+            <!-- Keeps sessions in PostgreSQL instead of in one server's memory, so a restart or a second
+                 server doesn't sign everyone out. -->
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-session-jdbc</artifactId>
+        </dependency>
+        <dependency>
+            <!-- JPA with Hibernate for reading and writing PostgreSQL tables as Java objects. -->
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-data-jpa</artifactId>
+        </dependency>
+        <dependency>
+            <!-- Applies the versioned SQL scripts in db/migration on startup. -->
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-flyway</artifactId>
+        </dependency>
+        <dependency>
+            <!-- Since Flyway 10, support for each database is a separate module. -->
+            <groupId>org.flywaydb</groupId>
+            <artifactId>flyway-database-postgresql</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.postgresql</groupId>
+            <artifactId>postgresql</artifactId>
+            <scope>runtime</scope>
+        </dependency>
+        <dependency>
+            <!-- In-memory cache for Steam previews and searches. Version managed by Spring Boot. -->
+            <groupId>com.github.ben-manes.caffeine</groupId>
+            <artifactId>caffeine</artifactId>
+        </dependency>
+        <!-- Resilience for calls to third-party stores: rate limiting, retries, circuit breaking. -->
+        <dependency>
+            <groupId>io.github.resilience4j</groupId>
+            <artifactId>resilience4j-ratelimiter</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>io.github.resilience4j</groupId>
+            <artifactId>resilience4j-retry</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>io.github.resilience4j</groupId>
+            <artifactId>resilience4j-circuitbreaker</artifactId>
+        </dependency>
+        <dependency>
+            <!-- Amazon SQS, for the price-check and notification queues. The AWS SDK is used directly:
+                 Spring Cloud AWS had no stable release for Spring Boot 4.2 yet. -->
+            <groupId>software.amazon.awssdk</groupId>
+            <artifactId>sqs</artifactId>
+            <exclusions>
+                <!-- Only the blocking client is used; it runs on virtual threads. -->
+                <exclusion>
+                    <groupId>software.amazon.awssdk</groupId>
+                    <artifactId>netty-nio-client</artifactId>
+                </exclusion>
+                <!-- Apache HttpClient 5 on the classpath would make Spring's RestClient switch to it
+                     (with its own cookie store) wherever no client is chosen explicitly. -->
+                <exclusion>
+                    <groupId>software.amazon.awssdk</groupId>
+                    <artifactId>apache5-client</artifactId>
+                </exclusion>
+            </exclusions>
+        </dependency>
+        <dependency>
+            <!-- Amazon SES, for alert emails on AWS. Locally, email goes to Mailpit over SMTP instead. -->
+            <groupId>software.amazon.awssdk</groupId>
+            <artifactId>sesv2</artifactId>
+            <exclusions>
+                <exclusion>
+                    <groupId>software.amazon.awssdk</groupId>
+                    <artifactId>netty-nio-client</artifactId>
+                </exclusion>
+                <exclusion>
+                    <groupId>software.amazon.awssdk</groupId>
+                    <artifactId>apache5-client</artifactId>
+                </exclusion>
+            </exclusions>
+        </dependency>
+        <dependency>
+            <!-- SMTP email, for Mailpit in local development and tests. -->
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-mail</artifactId>
+        </dependency>
+        <dependency>
+            <!-- The SDK's small HTTP client, built on the JDK's HttpURLConnection. Enough for queue traffic. -->
+            <groupId>software.amazon.awssdk</groupId>
+            <artifactId>url-connection-client</artifactId>
+        </dependency>
+        <dependency>
+            <!-- Makes sure a scheduled job runs on only one worker at a time, using a database row as the lock. -->
+            <groupId>net.javacrumbs.shedlock</groupId>
+            <artifactId>shedlock-spring</artifactId>
+            <version>${shedlock.version}</version>
+        </dependency>
+        <dependency>
+            <groupId>net.javacrumbs.shedlock</groupId>
+            <artifactId>shedlock-provider-jdbc-template</artifactId>
+            <version>${shedlock.version}</version>
+        </dependency>
+        <dependency>
+            <!-- Sends LootDrop's own metrics (checks, failures, alerts, Steam latency) to Amazon
+                 CloudWatch every minute, when lootdrop.metrics.cloudwatch.enabled is true.
+                 Version managed by Spring Boot, through Micrometer's BOM. -->
+            <groupId>io.micrometer</groupId>
+            <artifactId>micrometer-registry-cloudwatch2</artifactId>
+            <exclusions>
+                <exclusion>
+                    <!-- Brings Apache HttpClient 5, which Spring Boot would then pick for every
+                         auto-configured HTTP client in place of the JDK's (in tests, it retries 429s
+                         after Retry-After and keeps its own cookies). The registry only needs Netty. -->
+                    <groupId>software.amazon.awssdk</groupId>
+                    <artifactId>apache5-client</artifactId>
+                </exclusion>
+            </exclusions>
+        </dependency>
+        <dependency>
+            <!-- The CloudWatch registry sends through the SDK's asynchronous client, which needs this
+                 HTTP client. The SQS and SES clients are synchronous and keep the JDK-based one. -->
+            <groupId>software.amazon.awssdk</groupId>
+            <artifactId>netty-nio-client</artifactId>
+        </dependency>
+        <dependency>
+            <!-- OpenAPI description of the API at /api/v3/api-docs, readable at /api/swagger-ui.html. -->
+            <groupId>org.springdoc</groupId>
+            <artifactId>springdoc-openapi-starter-webmvc-ui</artifactId>
+            <version>${springdoc.version}</version>
+        </dependency>
+
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-webmvc-test</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-actuator-test</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <!-- @WithMockUser and csrf() for testing secured endpoints. -->
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-security-test</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <!-- @DataJpaTest: starts only the database layer, for repository tests. -->
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-data-jpa-test</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <!-- Lets a Testcontainers container supply the datasource settings (@ServiceConnection). -->
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-testcontainers</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <!-- Runs a real, throwaway PostgreSQL in Docker for tests, the same version as production. -->
+            <groupId>org.testcontainers</groupId>
+            <artifactId>testcontainers-postgresql</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <!-- Waits for asynchronous work (queue consumers) in tests, instead of fixed sleeps. Version managed by Spring Boot. -->
+            <groupId>org.awaitility</groupId>
+            <artifactId>awaitility</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <!-- Fake HTTP server that replays recorded Steam responses in tests.
+                 The standalone jar bundles its own Jetty, so it can't clash with Spring's. -->
+            <groupId>org.wiremock</groupId>
+            <artifactId>wiremock-standalone</artifactId>
+            <version>${wiremock.version}</version>
+            <scope>test</scope>
+        </dependency>
+    </dependencies>
+
+    <build>
+        <plugins>
+            <plugin>
+                <groupId>org.springframework.boot</groupId>
+                <artifactId>spring-boot-maven-plugin</artifactId>
+                <executions>
+                    <execution>
+                        <!-- Writes build-info.properties so /actuator/info can report the app version. -->
+                        <goals>
+                            <goal>build-info</goal>
+                        </goals>
+                    </execution>
+                </executions>
+            </plugin>
+            <plugin>
+                <!-- Measures which code the tests run, writes a report to target/site/jacoco, and
+                     fails the build if the business logic is covered less than the agreed minimum. -->
+                <groupId>org.jacoco</groupId>
+                <artifactId>jacoco-maven-plugin</artifactId>
+                <version>${jacoco.version}</version>
+                <executions>
+                    <execution>
+                        <id>prepare-agent</id>
+                        <goals>
+                            <goal>prepare-agent</goal>
+                        </goals>
+                    </execution>
+                    <execution>
+                        <id>report</id>
+                        <phase>verify</phase>
+                        <goals>
+                            <goal>report</goal>
+                        </goals>
+                    </execution>
+                    <execution>
+                        <id>check</id>
+                        <phase>verify</phase>
+                        <goals>
+                            <goal>check</goal>
+                        </goals>
+                        <configuration>
+                            <rules>
+                                <rule>
+                                    <!-- The domain and service code: each of these packages on its own must have
+                                         at least 80% of its lines run by tests. Controllers, configuration and the
+                                         AWS and queue glue are tested as well, mostly end to end, but aren't held
+                                         to the number. -->
+                                    <element>PACKAGE</element>
+                                    <includes>
+                                        <include>com.omiranimsath.lootdrop.account</include>
+                                        <include>com.omiranimsath.lootdrop.alert</include>
+                                        <include>com.omiranimsath.lootdrop.check</include>
+                                        <include>com.omiranimsath.lootdrop.epic</include>
+                                        <include>com.omiranimsath.lootdrop.game</include>
+                                        <include>com.omiranimsath.lootdrop.price</include>
+                                        <include>com.omiranimsath.lootdrop.store</include>
+                                        <include>com.omiranimsath.lootdrop.store.steam</include>
+                                        <include>com.omiranimsath.lootdrop.watch</include>
+                                    </includes>
+                                    <limits>
+                                        <limit>
+                                            <counter>LINE</counter>
+                                            <value>COVEREDRATIO</value>
+                                            <minimum>0.80</minimum>
+                                        </limit>
+                                    </limits>
+                                </rule>
+                            </rules>
+                        </configuration>
+                    </execution>
+                </executions>
+            </plugin>
+        </plugins>
+    </build>
+</project>

@@ -1,0 +1,191 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main, develop]
+
+# A new push to a pull request cancels the run still in progress for the older commit.
+# Pushes to main and develop always finish, so every merged commit gets a result.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+# Least privilege: jobs can read the code and nothing else unless they ask for more.
+permissions:
+  contents: read
+
+jobs:
+  changes:
+    name: Detect changed areas
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: read # paths-filter lists a pull request's files through the API
+    outputs:
+      backend: ${{ steps.filter.outputs.backend }}
+      frontend: ${{ steps.filter.outputs.frontend }}
+      infra: ${{ steps.filter.outputs.infra }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
+        id: filter
+        with:
+          filters: |
+            backend:
+              - 'backend/**'
+              - 'local/**' # the queue emulator config the backend tests use
+              - '.github/workflows/ci.yml'
+              - '.github/scripts/**'
+            frontend:
+              - 'frontend/**'
+              - '.github/workflows/ci.yml'
+              - '.github/scripts/**'
+            infra:
+              - 'infra/**'
+              - '.github/workflows/ci.yml'
+              - '.github/workflows/_terraform-checks.yml'
+
+  infra:
+    name: Infrastructure (format, validate, lint)
+    needs: changes
+    if: needs.changes.outputs.infra == 'true'
+    # The same checks the Infrastructure workflow runs before its plans. It also posts the plans,
+    # which need AWS; these don't.
+    uses: ./.github/workflows/_terraform-checks.yml
+
+  backend:
+    name: Backend (build and test)
+    needs: changes
+    if: needs.changes.outputs.backend == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Set up Java 25
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '25'
+          cache: maven # caches ~/.m2/repository, keyed on the pom.xml hash
+
+      - name: Build, test and check coverage
+        # verify also fails if the domain and service code is less than 80% covered (JaCoCo, see pom.xml).
+        run: ./mvnw --batch-mode --no-transfer-progress verify
+
+      - name: Upload test reports
+        if: always() # also upload when tests fail, which is when the reports matter most
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: backend-test-reports
+          path: backend/target/surefire-reports/
+          retention-days: 14
+          if-no-files-found: ignore
+
+      - name: Upload coverage report
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: backend-coverage-report # open index.html to see which lines the tests run
+          path: backend/target/site/jacoco/
+          retention-days: 14
+          if-no-files-found: ignore
+
+      - name: Write job summary
+        if: always()
+        run: |
+          shopt -s nullglob # an unmatched pattern expands to nothing instead of itself
+          bash ../.github/scripts/junit-summary.sh "Backend tests" target/surefire-reports/TEST-*.xml
+          bash ../.github/scripts/coverage-summary.sh target/site/jacoco/jacoco.csv
+
+  image:
+    name: Container image (build and scan)
+    needs: changes
+    if: needs.changes.outputs.backend == 'true'
+    # The same build the Deploy workflow does, on the same ARM64 (Graviton) architecture the
+    # services run on, so a pull request can't break the image or bring in a critical
+    # vulnerability unnoticed. It shares Deploy's build cache: images built on develop make the
+    # release build on main faster.
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+      - name: Build the image
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: backend
+          platforms: linux/arm64
+          tags: lootdrop:ci
+          load: true # into the local Docker, for Trivy; nothing is pushed
+          push: false
+          provenance: false
+          sbom: false
+          cache-from: type=gha,scope=backend-arm64
+          cache-to: type=gha,mode=max,scope=backend-arm64
+
+      - name: Scan the image for vulnerabilities
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          version: v0.77.0
+          image-ref: lootdrop:ci
+          severity: CRITICAL
+          ignore-unfixed: true # only fail for what an update can actually fix
+          exit-code: '1'
+
+  frontend:
+    name: Frontend (lint, type check, test, build)
+    needs: changes
+    if: needs.changes.outputs.frontend == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Set up Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: frontend/.nvmrc
+          cache: npm # caches ~/.npm, keyed on the package-lock.json hash
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install dependencies
+        run: npm ci # installs exactly what package-lock.json says, and fails if it is out of date
+
+      - name: Lint
+        run: npm run lint
+
+      - name: Type check
+        run: npm run typecheck
+
+      - name: Test
+        run: npm test -- --reporter=default --reporter=junit --outputFile.junit=test-reports/junit.xml
+
+      - name: Build
+        run: npm run build
+
+      - name: Upload test reports
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: frontend-test-reports
+          path: frontend/test-reports/
+          retention-days: 14
+          if-no-files-found: ignore
+
+      - name: Write job summary
+        if: always()
+        run: |
+          shopt -s nullglob
+          bash ../.github/scripts/junit-summary.sh "Frontend tests" test-reports/*.xml

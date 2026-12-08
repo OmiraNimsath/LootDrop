@@ -1,0 +1,25 @@
+name: LootDrop smoke test
+description: >
+  Checks that a deployed LootDrop works end to end, through CloudFront: the API reports itself
+  healthy, a public API endpoint answers from the database, and the web app's page loads.
+  Each check is retried until it passes or the time runs out, since a fresh deployment can take a
+  moment to be reachable. On failure it says which check failed and what came back.
+
+inputs:
+  url:
+    description: Where the environment is, such as https://d1234abcd.cloudfront.net
+    required: true
+  timeout-seconds:
+    description: How long to keep retrying, for all checks together.
+    required: false
+    default: '300'
+
+runs:
+  using: composite
+  steps:
+    - name: Smoke test ${{ inputs.url }}
+      shell: bash
+      env:
+        BASE_URL: ${{ inputs.url }}
+        TIMEOUT_SECONDS: ${{ inputs.timeout-seconds }}
+      run: bash "$GITHUB_ACTION_PATH/smoke-test.sh"

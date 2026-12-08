@@ -1,0 +1,13 @@
+# For running plans from your own computer (infra/README.md). Copy to terraform.tfvars, which
+# Git ignores, and fill in. In GitHub Actions the same values come from the repository's
+# settings instead (.github/actions/terraform/variables.sh).
+
+# Without a domain: your own address, verified in SES, sends the alerts.
+sender_email = "you@example.com"
+
+# With a domain, instead:
+# domain_name             = "lootdrop.example.com"
+# sender_email            = "alerts@lootdrop.example.com"
+# ses_verified_recipients = ["you@example.com"] # while SES is in the sandbox
+
+budget_emails = ["you@example.com"]

@@ -1,0 +1,72 @@
+name: Terraform for a LootDrop stack
+description: >
+  Signs in to AWS as the given role (OpenID Connect, no stored keys), installs Terraform, passes
+  the stack its variables from the repository's settings, and runs terraform init for
+  <infra-directory>/live/<stack>. Afterwards, run Terraform with -chdir=<infra-directory>/live/<stack>.
+
+inputs:
+  stack:
+    description: shared, staging or production
+    required: true
+  role-to-assume:
+    description: The IAM role to sign in as. infra/bootstrap creates them.
+    required: true
+  infra-directory:
+    description: Where the infra folder is checked out, relative to the workspace.
+    required: false
+    default: infra
+  variables:
+    description: >
+      'false' to skip passing the stack its variables, for jobs that only read outputs
+      (terraform output needs none).
+    required: false
+    default: 'true'
+
+runs:
+  using: composite
+  steps:
+    - name: Sign in to AWS
+      uses: aws-actions/configure-aws-credentials@dc15517bef6b1d2dbba9c6871a971c61ecfbc08e # v6.3.2
+      with:
+        role-to-assume: ${{ inputs.role-to-assume }}
+        role-session-name: github-${{ github.run_id }}-${{ inputs.stack }}
+        aws-region: ap-south-1
+        # Workflow logs of a public repository are public; keep the account number out of them.
+        mask-aws-account-id: true
+
+    - name: Install Terraform
+      uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1
+      with:
+        terraform_version: 1.15.8
+        # The wrapper would capture Terraform's output and exit code; plain Terraform is simpler to
+        # script (plan -detailed-exitcode, output -json).
+        terraform_wrapper: false
+
+    - name: Use a shared provider cache
+      shell: bash
+      run: |
+        mkdir -p "$HOME/.terraform.d/plugin-cache"
+        echo "TF_PLUGIN_CACHE_DIR=$HOME/.terraform.d/plugin-cache" >> "$GITHUB_ENV"
+        echo "TF_IN_AUTOMATION=true" >> "$GITHUB_ENV" # shorter output, no "run terraform apply" hints
+        echo "TF_INPUT=false" >> "$GITHUB_ENV"        # fail instead of waiting for typed input
+
+    - name: Restore downloaded providers
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ~/.terraform.d/plugin-cache
+        # The lock file names the exact provider versions, so it's the right cache key.
+        key: terraform-providers-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles(format('{0}/live/{1}/.terraform.lock.hcl', inputs.infra-directory, inputs.stack)) }}
+
+    - name: Pass the stack its variables
+      if: inputs.variables == 'true'
+      shell: bash
+      env:
+        STACK: ${{ inputs.stack }}
+      run: bash "$GITHUB_ACTION_PATH/variables.sh"
+
+    - name: terraform init
+      shell: bash
+      env:
+        STACK: ${{ inputs.stack }}
+        INFRA_DIRECTORY: ${{ inputs.infra-directory }}
+      run: terraform -chdir="$INFRA_DIRECTORY/live/$STACK" init -backend-config="bucket=$TF_STATE_BUCKET"

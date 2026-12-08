@@ -1,0 +1,192 @@
+name: Deploy
+
+# A release on main goes out in three steps:
+#   1. build the image and the web app once, from this commit. The image is tagged with the
+#      commit SHA and pushed to ECR only if Trivy finds no critical vulnerability with a fix;
+#   2. deploy them to staging and smoke-test it;
+#   3. deploy the same image and web app to production, after a reviewer approves.
+#
+# Run it by hand (Actions > Deploy > Run workflow) to redeploy or roll back: give the commit SHA
+# of an image built before, and it is deployed the same way, without building it again.
+
+on:
+  push:
+    branches: [main]
+    paths-ignore:
+      - '**.md'
+      - 'docs/**'
+  workflow_dispatch:
+    inputs:
+      image-tag:
+        description: >-
+          To redeploy or roll back: the full commit SHA of an earlier image (it is in the
+          registry, and in the summary of the run that built it). Leave empty to build and
+          deploy the newest commit on main.
+        type: string
+        required: false
+
+# One release at a time. A newer one waits for the current one to finish, never cancels it.
+concurrency:
+  group: deploy
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build
+    # Until infra/bootstrap is applied and its outputs saved as variables, there is nowhere to deploy.
+    if: vars.AWS_BUILD_ROLE_ARN != ''
+    # The services run on ARM64 (Graviton), so the image is built on an ARM64 runner, natively.
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      id-token: write # to sign in to AWS with OpenID Connect
+      actions: read   # to wait for the Infrastructure workflow, which creates the registry
+    outputs:
+      image-tag: ${{ steps.tag.outputs.tag }}
+    env:
+      TF_STATE_BUCKET: ${{ vars.TF_STATE_BUCKET }}
+    steps:
+      - name: Choose the image tag
+        id: tag
+        env:
+          REQUESTED: ${{ inputs.image-tag }}
+        run: |
+          tag="${REQUESTED:-$GITHUB_SHA}"
+          if ! [[ "$tag" =~ ^[0-9a-f]{40}$ ]]; then
+            echo "::error::image-tag must be a full 40-character commit SHA, not '$tag'."
+            exit 1
+          fi
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # A redeploy builds the web app from the same commit as its image.
+          ref: ${{ steps.tag.outputs.tag }}
+
+      - name: Wait for the registry, if this commit changes the infrastructure
+        if: github.event_name == 'push'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash .github/scripts/wait-for-job.sh infra.yml "Apply shared"
+
+      - name: Sign in to AWS
+        uses: aws-actions/configure-aws-credentials@dc15517bef6b1d2dbba9c6871a971c61ecfbc08e # v6.3.2
+        with:
+          role-to-assume: ${{ vars.AWS_BUILD_ROLE_ARN }}
+          role-session-name: github-${{ github.run_id }}-build
+          aws-region: ap-south-1
+          mask-aws-account-id: true
+
+      - name: Sign in to the registry
+        id: registry
+        uses: aws-actions/amazon-ecr-login@7290e214a610b32bc0eef81748948b6d466a8783 # v2.2.0
+
+      - name: Is this image built already?
+        id: existing
+        env:
+          TAG: ${{ steps.tag.outputs.tag }}
+          REQUESTED: ${{ inputs.image-tag }}
+        run: |
+          if aws ecr describe-images --repository-name lootdrop --image-ids "imageTag=$TAG" > /dev/null 2>&1; then
+            echo "yes=true" >> "$GITHUB_OUTPUT"
+            echo "Image $TAG is in the registry already; deploying it as it is."
+          elif [ -n "$REQUESTED" ]; then
+            echo "::error::There is no image $TAG in the registry to redeploy."
+            exit 1
+          fi
+
+      - name: Set up Docker Buildx
+        if: steps.existing.outputs.yes != 'true'
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+      - name: Build the image
+        if: steps.existing.outputs.yes != 'true'
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: backend
+          platforms: linux/arm64
+          tags: ${{ steps.registry.outputs.registry }}/lootdrop:${{ steps.tag.outputs.tag }}
+          load: true  # into the local Docker, to scan it before pushing
+          push: false
+          # One plain image, without attestation manifests next to it.
+          provenance: false
+          sbom: false
+          cache-from: type=gha,scope=backend-arm64
+          cache-to: type=gha,mode=max,scope=backend-arm64
+
+      - name: Scan the image for vulnerabilities
+        if: steps.existing.outputs.yes != 'true'
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          version: v0.77.0
+          image-ref: ${{ steps.registry.outputs.registry }}/lootdrop:${{ steps.tag.outputs.tag }}
+          severity: CRITICAL
+          ignore-unfixed: true # only fail for what an update can actually fix
+          exit-code: '1'
+
+      - name: Push the image
+        if: steps.existing.outputs.yes != 'true'
+        env:
+          IMAGE: ${{ steps.registry.outputs.registry }}/lootdrop:${{ steps.tag.outputs.tag }}
+        run: docker push "$IMAGE"
+
+      - name: Set up Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: frontend/.nvmrc
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Build the web app
+        working-directory: frontend
+        run: |
+          npm ci
+          npm run build
+
+      - name: Keep the web app for the deploy jobs
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: web-app
+          path: frontend/dist/
+          retention-days: 14
+          if-no-files-found: error
+
+      - name: Write job summary
+        env:
+          TAG: ${{ steps.tag.outputs.tag }}
+          REUSED: ${{ steps.existing.outputs.yes }}
+        run: |
+          {
+            echo "### Image \`$TAG\`"
+            if [ "$REUSED" = true ]; then echo "Already in the registry; not built again."; else echo "Built, scanned and pushed."; fi
+            echo
+            echo "To roll back to this version later: Actions > Deploy > Run workflow, image-tag \`$TAG\`."
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  staging:
+    name: Staging
+    needs: build
+    uses: ./.github/workflows/_deploy-env.yml
+    with:
+      environment: staging
+      image-tag: ${{ needs.build.outputs.image-tag }}
+    permissions:
+      contents: read
+      id-token: write
+      actions: read
+
+  production:
+    name: Production
+    needs: [build, staging]
+    uses: ./.github/workflows/_deploy-env.yml
+    with:
+      environment: production
+      image-tag: ${{ needs.build.outputs.image-tag }}
+    permissions:
+      contents: read
+      id-token: write
+      actions: read

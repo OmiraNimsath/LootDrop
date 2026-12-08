@@ -1,0 +1,9 @@
+# The one-off database migration run (see MigrateAndExit): the application starts as usual, so
+# Flyway migrates and Hibernate then checks that this version's entities match the migrated
+# tables. Once started, the process exits.
+#
+# It starts as a web application although nothing calls it: the controllers need beans (such as
+# Spring Session's repository) that Spring only creates for web applications. Port 0 picks any
+# free port, so the run never clashes with an API on the same computer.
+server:
+  port: 0

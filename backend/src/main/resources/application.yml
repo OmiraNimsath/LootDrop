@@ -1,0 +1,177 @@
+spring:
+  application:
+    name: lootdrop
+  threads:
+    virtual:
+      # Handle each request on a cheap virtual thread instead of a pooled platform thread.
+      enabled: true
+  datasource:
+    # Defaults for running the API on your computer against the compose PostgreSQL.
+    # In containers and on AWS, SPRING_DATASOURCE_URL, _USERNAME and _PASSWORD override these.
+    url: jdbc:postgresql://localhost:${POSTGRES_PORT:5432}/lootdrop
+    username: lootdrop
+    password: ${POSTGRES_PASSWORD:lootdrop}
+  flyway:
+    # Fail on a misnamed migration file instead of silently skipping it.
+    validate-migration-naming: true
+  session:
+    jdbc:
+      # Flyway creates the session tables (V3), like every other table.
+      initialize-schema: never
+  mail:
+    # SMTP for alert emails when lootdrop.notifications.mail.transport is smtp. Locally that is
+    # Mailpit, which catches every email and shows it at http://localhost:18025. On AWS, SES is used.
+    host: localhost
+    port: ${MAILPIT_SMTP_PORT:11025}
+    properties:
+      mail.smtp.connectiontimeout: 5000
+      mail.smtp.timeout: 10000
+      mail.smtp.writetimeout: 10000
+  jpa:
+    # Flyway owns the schema. Hibernate only checks that the entities match it, and refuses to start if not.
+    hibernate:
+      ddl-auto: validate
+    # Don't keep a database session open while the HTTP response is written. Every query
+    # happens inside the service layer, so a slow client can't hold a connection.
+    open-in-view: false
+
+server:
+  servlet:
+    # Every endpoint lives under /api, so CloudFront can send /api/* to the backend
+    # and everything else to the static frontend.
+    context-path: /api
+    session:
+      # Signed-in users stay signed in for a week without activity. Each request restarts the clock.
+      timeout: 7d
+      cookie:
+        # HttpOnly: JavaScript can't read the session cookie, so a script injected into the page can't steal it.
+        http-only: true
+        # Lax: browsers don't send the cookie with requests from other sites, except top-level links.
+        # A second defence against CSRF, alongside the token.
+        same-site: lax
+
+springdoc:
+  swagger-ui:
+    # "Try it out" on /api/swagger-ui.html copies the XSRF-TOKEN cookie into the X-XSRF-TOKEN
+    # header, as the frontend does, so changes work there too once signed in.
+    csrf:
+      enabled: true
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health, info
+  endpoint:
+    health:
+      # Adds /actuator/health/liveness and /actuator/health/readiness for ECS and the ALB.
+      probes:
+        enabled: true
+  health:
+    mail:
+      # Spring would report the app DOWN whenever the mail server is unreachable, and ECS would
+      # then restart healthy tasks. Alert emails are retried instead, so mail isn't a health check.
+      enabled: false
+  info:
+    build:
+      enabled: true
+
+lootdrop:
+  aws:
+    region: ap-south-1
+    # Locally, LOOTDROP_AWS_ENDPOINT points at ElasticMQ (an SQS emulator). On AWS it is not set.
+    queues:
+      price-checks: lootdrop-price-checks
+      notifications: lootdrop-notifications
+      # A message that failed is delivered again after this. After 5 deliveries it goes to the
+      # queue's dead-letter queue.
+      retry-delay: 30s
+  prices:
+    # How long after a check the next one is due.
+    check-interval: 6h
+    # How often the worker looks for due trackers and queues them.
+    schedule-delay: 60s
+    # A queued tracker isn't queued again for this long; if its check is lost, it is due again after.
+    claim-lease: 15m
+    max-claims-per-run: 1000
+    # Trackers per queue message. Their prices come from one batched Steam request.
+    trackers-per-message: 50
+    # After a failed check: try again in 15 min, then 30, 60, ... up to check-interval.
+    first-retry-delay: 15m
+    # Name, image and release status are fetched again at most once a day.
+    details-max-age: 24h
+  watches:
+    # Each watched game costs store requests, so one account may watch at most this many.
+    max-per-user: 200
+  notifications:
+    # An alert that fails this many times is given up (FAILED). A deleted Discord webhook gives
+    # up at once: trying again can't help.
+    max-attempts: 5
+    # How often the worker moves new alerts from the outbox table to the notifications queue.
+    relay-delay: 5s
+    relay-batch-size: 100
+    # An alert still waiting this long after it was queued is queued again (its message was lost).
+    requeue-after: 30m
+    # The frontend, for "View in LootDrop" links in alerts.
+    web-base-url: ${LOOTDROP_WEB_BASE_URL:http://localhost:5173}
+    # Discord webhooks are only ever sent here; a saved webhook URL only supplies the path.
+    discord-base-url: https://discord.com
+    # "Send a test alert" in settings: at most one per user per this long.
+    test-cooldown: 1m
+    mail:
+      # smtp (Mailpit locally) or ses (Amazon SES on AWS).
+      transport: ${LOOTDROP_MAIL_TRANSPORT:smtp}
+      from: ${LOOTDROP_MAIL_FROM:LootDrop <alerts@lootdrop.local>}
+  encryption:
+    # AES-256 key for secrets stored in the database (Discord webhook URLs). Required: the API
+    # refuses to start without it. Locally it comes from .env; on AWS from Secrets Manager.
+    key: ${LOOTDROP_ENCRYPTION_KEY:}
+  security:
+    login:
+      # After 5 failed sign-ins for one email, or 20 from one IP address, refuse sign-in
+      # (with 429) until 15 minutes after the first of those failures.
+      max-failures-per-email: 5
+      max-failures-per-ip: 20
+      window: 15m
+  edge:
+    # Locally the browser reaches the API directly. Behind CloudFront both change (application-aws.yml).
+    secure-cookies: false
+  metrics:
+    cloudwatch:
+      # Locally metrics are only counted in memory; on AWS they go to CloudWatch every minute.
+      enabled: false
+  games:
+    # Sri Lanka: Steam shows prices there in USD.
+    default-country: LK
+    preview-cache-ttl: 10m
+    search-cache-ttl: 1h
+  epic:
+    # Epic's public free games feed, verified against the live response on 2026-12-06 (see
+    # src/test/resources/fixtures/epic/README.md).
+    base-url: https://store-site-backend-static.ak.epicgames.com
+    country: LK
+    locale: en-US
+    connect-timeout: 3s
+    read-timeout: 10s
+    user-agent: ${lootdrop.steam.user-agent}
+    # Free games change about once a week; reading every 3 hours keeps alerts timely with 8 requests a day.
+    sync-delay: 3h
+  steam:
+    base-url: https://store.steampowered.com
+    # Apps per batched price request. 100 worked in a live test on 2026-12-05; 50 leaves headroom.
+    price-batch-size: 50
+    connect-timeout: 3s
+    read-timeout: 10s
+    user-agent: LootDrop/0.1 (+https://github.com/lootdrop-org/LootDrop)
+    rate-limit:
+      # Be polite: at most one request every 2 seconds from this process.
+      period: 2s
+      max-wait: 10s
+    retry:
+      # 3 tries in total: wait ~1s, then ~2s (each randomised by +/-50%).
+      max-attempts: 3
+      initial-backoff: 1s
+    circuit-breaker:
+      # If half of the last 10 attempts failed, stop calling Steam for a minute.
+      failure-rate-threshold: 50
+      open-duration: 60s

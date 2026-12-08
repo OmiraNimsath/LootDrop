@@ -1,0 +1,94 @@
+name: Drift check
+
+# Every night, plans each stack against what is released on main. If AWS no longer matches the
+# Terraform code (someone changed something by hand, or a change wasn't applied), it opens an
+# issue labelled "drift" with the plan; once they match again, it closes the issue.
+#
+# Scheduled workflows run from the default branch (develop), so this checks out main separately:
+# comparing AWS with develop would report every unreleased change as drift.
+
+on:
+  schedule:
+    - cron: '30 0 * * *' # 06:00 in Sri Lanka (UTC+5:30)
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  TF_STATE_BUCKET: ${{ vars.TF_STATE_BUCKET }}
+  OWNER_EMAIL: ${{ secrets.OWNER_EMAIL }}
+  PRODUCTION_DOMAIN: ${{ vars.PRODUCTION_DOMAIN }}
+  PRODUCTION_CERTIFICATE_ARN: ${{ vars.PRODUCTION_CERTIFICATE_ARN }}
+  STAGING_DOMAIN: ${{ vars.STAGING_DOMAIN }}
+  STAGING_CERTIFICATE_ARN: ${{ vars.STAGING_CERTIFICATE_ARN }}
+  STAGING_DESIRED_COUNT: ${{ vars.STAGING_DESIRED_COUNT }}
+
+jobs:
+  drift:
+    name: Drift check # GitHub adds the stack: "Drift check (staging)"
+    if: vars.AWS_PLAN_ROLE_ARN != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      id-token: write # to sign in to AWS (read-only role) with OpenID Connect
+      issues: write   # to open, update and close the drift issue
+    strategy:
+      fail-fast: false
+      matrix:
+        stack: [shared, staging, production]
+    steps:
+      - name: Check out this workflow's actions and scripts
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Check out what is released (main)
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          path: released
+
+      - name: Is this stack released yet?
+        id: released
+        env:
+          STACK: ${{ matrix.stack }}
+        run: |
+          if [ -d "released/infra/live/$STACK" ]; then
+            echo "yes=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::notice::main has no infra/live/$STACK yet; nothing to compare."
+          fi
+
+      - uses: ./.github/actions/terraform
+        if: steps.released.outputs.yes == 'true'
+        with:
+          stack: ${{ matrix.stack }}
+          role-to-assume: ${{ vars.AWS_PLAN_ROLE_ARN }}
+          infra-directory: released/infra
+
+      - name: terraform plan
+        id: plan
+        if: steps.released.outputs.yes == 'true'
+        env:
+          STACK: ${{ matrix.stack }}
+        run: |
+          # -detailed-exitcode: 0 means AWS matches, 2 means it differs, 1 means the plan failed.
+          set +e
+          terraform -chdir="released/infra/live/$STACK" plan -no-color -detailed-exitcode -lock-timeout=5m > plan.txt 2>&1
+          code=$?
+          set -e
+          cat plan.txt
+          echo "exit-code=$code" >> "$GITHUB_OUTPUT"
+          if [ "$code" = 1 ]; then
+            echo "::error::The plan for $STACK failed; see above."
+            exit 1
+          fi
+
+      - name: Open, update or close the drift issue
+        if: steps.plan.outputs.exit-code == '0' || steps.plan.outputs.exit-code == '2'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          STACK: ${{ matrix.stack }}
+          EXIT_CODE: ${{ steps.plan.outputs.exit-code }}
+        run: bash .github/scripts/terraform-drift-issue.sh "$STACK" "$EXIT_CODE" plan.txt
