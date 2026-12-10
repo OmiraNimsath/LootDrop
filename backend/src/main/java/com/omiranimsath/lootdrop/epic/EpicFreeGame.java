@@ -17,8 +17,13 @@ public record EpicFreeGame(
         Instant endsAt,
         @Nullable Instant announcedAt) {
 
-    /** Epic's "mystery game" teasers: shown as coming next, but never announced as free. */
+    /**
+     * Epic's "mystery game" teasers: shown, but never announced as free. A teaser is an OTHERS
+     * offer without a store page of its own. Epic reveals the game by renaming that same offer
+     * and giving it a store page, still as OTHERS (Skull and Bones Deluxe Edition, 10 Dec 2026),
+     * and from then on it is a free game like any other.
+     */
     public boolean isTeaser() {
-        return "OTHERS".equals(offerType);
+        return "OTHERS".equals(offerType) && EpicFeedParser.FREE_GAMES_PAGE.equals(storeUrl);
     }
 }

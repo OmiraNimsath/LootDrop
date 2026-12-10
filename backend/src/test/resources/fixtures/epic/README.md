@@ -8,6 +8,8 @@ GET https://store-site-backend-static.ak.epicgames.com/freeGamesPromotions?local
 
 `EpicFeedParserTest`, `EpicStoreClientTest` (through WireMock) and `EpicFreeGamesIntegrationTest` read it. Those tests judge "free now" at the recording time, not the real time, so they don't start failing when the promotions end.
 
+`free-games-promotions-lk-revealed.json` is the same feed recorded on **2026-12-10** at 16:11 UTC, eleven minutes after Epic revealed "Mystery Game 1". Epic didn't replace the teaser: it renamed **the same offer** (same `namespace` and `id`) to *Skull and Bones Deluxe Edition*, gave it a real `productSlug` and a free-now promotion, and left `offerType` as `OTHERS`. So a teaser is an `OTHERS` offer *without a store page*; once it has one, LootDrop announces it like any other free game. `EpicFeedParserTest` and `EpicMysteryGameIntegrationTest` read it, trimmed to the same fields as the first recording.
+
 **Sanitised:** each element keeps only the fields LootDrop reads, plus a few small ones that show the shape (`status`, `effectiveDate`). Descriptions, items, tags, categories, custom attributes, seller and the gallery and video images were removed. Everything kept is exactly as Epic sent it, pretty-printed.
 
 ## What the live feed showed
