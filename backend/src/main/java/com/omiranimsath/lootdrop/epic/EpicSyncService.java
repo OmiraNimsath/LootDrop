@@ -41,11 +41,13 @@ public class EpicSyncService {
         int announced = 0;
         int notifications = 0;
         for (EpicFreeGame game : games.lockUnannounced(seenAt, seenAt)) {
-            if (!game.isTeaser()) {
-                notifications += alerts.enqueueEpicFreeGame(payload(game), "epic:" + game.id(), seenAt);
-                announced++;
+            if (game.isTeaser()) {
+                // Left unmarked: Epic reveals the game by renaming this same offer, and the
+                // first read that sees the real game announces it.
+                continue;
             }
-            // A teaser is marked too, so it isn't looked at again.
+            notifications += alerts.enqueueEpicFreeGame(payload(game), "epic:" + game.id(), seenAt);
+            announced++;
             games.markAnnounced(game.id(), seenAt);
         }
         return new SyncResult(feed.freeNow().size(), feed.comingNext().size(), announced, notifications);

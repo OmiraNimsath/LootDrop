@@ -12,7 +12,7 @@
 
     <groupId>com.omiranimsath</groupId>
     <artifactId>lootdrop-backend</artifactId>
-    <version>1.0.0</version>
+    <version>1.0.1</version>
     <name>lootdrop</name>
     <description>LootDrop API and worker</description>
 
