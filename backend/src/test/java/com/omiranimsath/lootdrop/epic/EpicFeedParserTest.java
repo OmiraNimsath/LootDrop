@@ -15,6 +15,8 @@ class EpicFeedParserTest {
     private static final JsonMapper JSON = JsonMapper.builder().build();
     private static final JsonNode LIVE = JSON.readTree(Fixtures.read("epic/free-games-promotions-lk.json"));
     private static final Instant RECORDED = Instant.parse("2026-12-06T15:30:00Z");
+    /** When free-games-promotions-lk-revealed.json was recorded. */
+    private static final Instant REVEALED = Instant.parse("2026-12-10T16:11:00Z");
 
     @Test
     void findsTheOneGameFreeNowAmongTheTwelveListed() {
@@ -46,6 +48,27 @@ class EpicFeedParserTest {
             assertThat(game.storeUrl()).isEqualTo("https://store.epicgames.com/en-US/free-games");
             assertThat(game.normalPriceMinor()).isNull();
             assertThat(game.startsAt()).isEqualTo("2026-12-10T16:00:00Z");
+        });
+    }
+
+    @Test
+    void aRevealedMysteryGameIsTheSameOfferWithItsRealNameAndAStorePage() {
+        JsonNode revealed = JSON.readTree(Fixtures.read("epic/free-games-promotions-lk-revealed.json"));
+
+        EpicFeed feed = EpicFeedParser.parse(revealed, REVEALED);
+
+        assertThat(feed.freeNow()).singleElement().satisfies(game -> {
+            assertThat(game.title()).isEqualTo("Skull and Bones Deluxe Edition");
+            // The same offer as "Mystery Game 1" in the feed of 6 Dec, still OTHERS.
+            assertThat(game.epicKey()).isEqualTo("d5241c76f178492ea1540fce45616757:641526672f1141f68b0c0d2ae293e523");
+            assertThat(game.offerType()).isEqualTo("OTHERS");
+            assertThat(game.storeUrl()).isEqualTo("https://store.epicgames.com/en-US/p/skull-and-bones--deluxe-edition");
+            assertThat(game.startsAt()).isEqualTo("2026-12-10T16:00:00Z");
+            assertThat(game.endsAt()).isEqualTo("2026-12-17T16:00:00Z");
+        });
+        assertThat(feed.comingNext()).singleElement().satisfies(game -> {
+            assertThat(game.title()).isEqualTo("Mystery Game 2 - Holiday Sale 2026");
+            assertThat(game.storeUrl()).isEqualTo("https://store.epicgames.com/en-US/free-games");
         });
     }
 
