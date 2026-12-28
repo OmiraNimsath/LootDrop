@@ -6,7 +6,7 @@
     <parent>
         <groupId>org.springframework.boot</groupId>
         <artifactId>spring-boot-starter-parent</artifactId>
-        <version>4.2.0</version>
+        <version>4.2.1</version>
         <relativePath/> <!-- lookup parent from repository -->
     </parent>
 
@@ -18,11 +18,11 @@
 
     <properties>
         <java.version>25</java.version>
-        <wiremock.version>3.13.2</wiremock.version>
+        <wiremock.version>3.13.3</wiremock.version>
         <resilience4j.version>2.4.0</resilience4j.version>
-        <aws-sdk.version>2.60.0</aws-sdk.version>
-        <shedlock.version>7.12.0</shedlock.version>
-        <springdoc.version>3.2.1</springdoc.version>
+        <aws-sdk.version>2.61.6</aws-sdk.version>
+        <shedlock.version>7.13.0</shedlock.version>
+        <springdoc.version>3.3.0</springdoc.version>
         <jacoco.version>0.8.16</jacoco.version>
     </properties>
 
